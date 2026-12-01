@@ -22,8 +22,7 @@ http://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/
   	    <dependency>
             <groupId>com.github.irybov</groupId>
             <artifactId>shared</artifactId>
-            <version>${project.parent.version}</version>
-            <scope>compile</scope>
+            <version>1.2.5-SNAPSHOT</version>
         </dependency>
         <dependency>
 		    <groupId>org.mapstruct</groupId>
@@ -251,6 +250,19 @@ http://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/
 		<dependency>
             <groupId>io.github.openfeign</groupId>
             <artifactId>feign-micrometer</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-grpc-server</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-services</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-grpc-server-test</artifactId>
+            <scope>test</scope>
         </dependency>
   	</dependencies>
 

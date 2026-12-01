@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -43,6 +44,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -51,6 +53,7 @@ import com.github.irybov.shared.BillDTO;
 import com.hazelcast.core.HazelcastInstance;
 
 @WebMvcTest(BillController.class)
+@TestPropertySource(properties = "spring.config.location=classpath:/")
 @Import(BillMapperImpl.class)
 public class BillControllerTest {
 	
@@ -79,22 +82,26 @@ public class BillControllerTest {
 	void can_create() throws Exception {
 		
 //		doNothing().when(service).create(anyString(), anyInt());
-		when(service.create(anyString(), anyInt())).thenReturn(bill);
+		when(service.create(anyString(), anyString())).thenReturn(bill);
+//		when(service.create(anyString(), anyInt())).thenReturn(bill);
 		
 		mockMVC.perform(post("/bills")
 				.param("currency", currency)
-				.param("owner", "1"))
+//				.param("owner", "1"))
+				.param("phone", "0000000000"))
 		.andExpect(status().isCreated());
 		
-		verify(service).create(anyString(), anyInt());
+//		verify(service).create(anyString(), anyInt());
+		verify(service).create(anyString(), anyString());
 	}
 	
 	@Test
-	void fail_creation() throws Exception {
+	void failed_creation() throws Exception {
 		
 		mockMVC.perform(post("/bills")
 				.param("currency", "coin")
-				.param("owner", "-1"))
+//				.param("owner", "-1"))
+				.param("phone", "00000"))
 //		.andExpect(result -> assertThat
 //				(result.getResolvedException() instanceof ConstraintViolationException).isTrue())
 		.andExpect(status().isBadRequest())
@@ -102,7 +109,19 @@ public class BillControllerTest {
 		.andExpect(jsonPath("$").isArray())
 		.andExpect(jsonPath("$.length()").value(2))
 		.andExpect(jsonPath("$", hasItem("Currency should be 3 capital letters")))
-		.andExpect(jsonPath("$", hasItem("Owner's id should be positive")));
+//		.andExpect(jsonPath("$", hasItem("Owner's id should be positive")));
+		.andExpect(jsonPath("$", hasItem("Please input phone number like a row of 10 digits")));
+		
+		mockMVC.perform(post("/bills")
+				.param("currency", "coin")
+				.param("phone", " "))
+		.andExpect(status().isBadRequest())
+		.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+		.andExpect(jsonPath("$").isArray())
+		.andExpect(jsonPath("$.length()").value(3))
+		.andExpect(jsonPath("$", hasItem("Currency should be 3 capital letters")))
+		.andExpect(jsonPath("$", hasItem("Phone number must not be blank")))
+		.andExpect(jsonPath("$", hasItem("Please input phone number like a row of 10 digits")));
 	}
 	
 	@Test
@@ -124,14 +143,19 @@ public class BillControllerTest {
 	@Test
 	void try_get_absent_one() throws Exception {
 		
-		when(service.getOne(anyInt())).thenThrow(new NoSuchElementException());
+		when(service.getOne(anyInt())).thenThrow(new NoSuchElementException(), new EmptyResultDataAccessException(1));
 		
 		mockMVC.perform(get("/bills/{id}", "0"))
 		.andExpect(result -> assertThat
 				(result.getResolvedException() instanceof NoSuchElementException).isTrue())
 		.andExpect(status().isNotFound());
 		
-		verify(service).getOne(anyInt());
+		mockMVC.perform(get("/bills/{id}", "0"))
+		.andExpect(result -> assertThat
+				(result.getResolvedException() instanceof EmptyResultDataAccessException).isTrue())
+		.andExpect(status().isNotFound());
+		
+		verify(service, times(2)).getOne(anyInt());
 	}
 	
 	@Test

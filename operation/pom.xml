@@ -51,6 +51,11 @@ http://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/
 			<optional>true</optional>
 		</dependency>
 		<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
+        </dependency>
+		<dependency>
 			<groupId>org.wiremock.integrations</groupId>
 			<artifactId>wiremock-spring-boot-standalone</artifactId>
 			<version>4.2.2</version>
@@ -224,7 +229,7 @@ http://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/
 		        </executions>
 		        <configuration>
 		          <jdbcDriver>org.h2.Driver</jdbcDriver>
-		          <jdbcUrl>jdbc:h2:tcp://localhost/${user.home}/demodb;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL</jdbcUrl>
+		          <jdbcUrl>jdbc:h2:tcp://localhost/demodb;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL</jdbcUrl>
 		          <jdbcUser>sa</jdbcUser>
 		          <jdbcPassword></jdbcPassword>
 		          <packageName>com.github.irybov.operation</packageName>
@@ -253,6 +258,13 @@ http://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/
 				    </annotationProcessorPaths>
 				</configuration>
 			  </plugin>
+			<plugin>
+              <groupId>org.springframework.boot</groupId>
+              <artifactId>spring-boot-maven-plugin</artifactId>
+              <configuration>
+                <jvmArguments>-Dspring.cloud.config.enabled=false</jvmArguments>
+              </configuration>
+            </plugin>
             <plugin>
                 <groupId>com.google.cloud.tools</groupId>
                 <artifactId>jib-maven-plugin</artifactId>

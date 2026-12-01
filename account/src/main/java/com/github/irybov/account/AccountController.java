@@ -146,7 +146,7 @@ public class AccountController {
 			@RequestParam String password) {
 		service.changePassword(phone, password);
 	}
-	
+/*	
 	@Operation(description = "Adds new bill to account")
 	@ApiResponses(value = {
 		@ApiResponse(responseCode = "201", 
@@ -179,7 +179,7 @@ public class AccountController {
 	        @PathVariable Integer id) {
 		service.deleteBill(phone, id);
 	}
-	
+*/	
     @ExceptionHandler(MethodArgumentNotValidException.class)
     protected ResponseEntity<List<String>> handleArgumentsException(MethodArgumentNotValidException e) {
 	    List<String> errors = new ArrayList<String>();
@@ -222,6 +222,7 @@ public class AccountController {
 //        return builder.body(violations);
         return ResponseEntity.badRequest().body(violations);
     }
+    
     @ExceptionHandler(ResponseStatusException.class)
     protected ResponseEntity<ProblemDetail> handleSearchingException(ResponseStatusException e, HttpServletRequest request) {
         

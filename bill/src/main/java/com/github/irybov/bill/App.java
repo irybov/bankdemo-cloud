@@ -9,14 +9,17 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.cache.autoconfigure.metrics.CacheMetricsAutoConfiguration;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.context.annotation.Bean;
+import org.springframework.grpc.client.ImportGrpcClients;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
+import com.github.irybov.shared.AccountServiceGrpc;
 import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.core.HazelcastInstance;
-import com.hazelcast.spring.ExposeHazelcastObjects;
+//import com.hazelcast.spring.ExposeHazelcastObjects;
 //import com.hazelcast.spring.boot.HazelcastBoot4ObjectExtractionAutoConfiguration;
 import com.hazelcast.spring.cache.HazelcastCacheManager;
 
@@ -26,8 +29,8 @@ import com.hazelcast.spring.cache.HazelcastCacheManager;
 @EnableDiscoveryClient
 @EnableCaching(order = 0)
 @EnableTransactionManagement(order = 1)
+@ImportGrpcClients(target = "account-service", types = AccountServiceGrpc.AccountServiceBlockingStub.class)
 // @ExposeHazelcastObjects(unexposeAll = true)
-
 public class App
 {
 //	@Value("${hazelcast.cluster.name}") String cluster;
@@ -71,6 +74,9 @@ public class App
  */
     @Bean
     public CacheManager cacheManager(HazelcastInstance hazelcastInstance) {
-        return new HazelcastCacheManager(hazelcastInstance);
+    	HazelcastCacheManager delegate = new HazelcastCacheManager(hazelcastInstance);
+//        return new HazelcastCacheManager(hazelcastInstance);
+        return new TransactionAwareCacheManagerProxy(delegate);
     }
+    
 }

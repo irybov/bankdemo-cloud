@@ -190,8 +190,7 @@ public class AccountService {
 		account.setPassword(password);
 		self.update(account);
 	}
-	
-//	@Transactional
+/*	
 	public BillDTO addBill(String phone, String currency) {
 		
 		Account account = txOps.execute(status -> {
@@ -216,7 +215,6 @@ public class AccountService {
         return bill;
 	}
 	
-//	@Transactional
 	public void deleteBill(String phone, int id) {
 		
 		Account account = txOps.execute(status -> {
@@ -232,7 +230,7 @@ public class AccountService {
 			catch(Exception e) {throw new RuntimeException(e);}
 		});
 	}
-	
+*/	
 	@Transactional(propagation = Propagation.MANDATORY, noRollbackFor = Exception.class)
 	@Cacheable(cacheNames = ACCOUNTS, key = "#phone", sync = true)
 	public Account getAccount(String phone) {

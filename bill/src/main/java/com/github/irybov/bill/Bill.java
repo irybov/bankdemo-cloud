@@ -3,6 +3,7 @@ package com.github.irybov.bill;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
@@ -57,10 +58,12 @@ public class Bill implements Serializable {
 		this.isActive = true;
 	}
 	void update(double amount) {
-		this.updatedAt = Timestamp.valueOf(OffsetDateTime.now()
-		   .atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime());
-		if(amount > 0.00) this.balance = balance.add(BigDecimal.valueOf(amount).setScale(2));
-		else this.balance = balance.subtract(BigDecimal.valueOf(amount).negate().setScale(2));
+//		this.updatedAt = Timestamp.valueOf(OffsetDateTime.now().atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime());
+		this.updatedAt = Timestamp.from(Instant.now());
+	    BigDecimal delta = BigDecimal.valueOf(amount).setScale(2);
+	    this.balance = this.balance.add(delta);
+//		if(amount > 0.00) this.balance = balance.add(BigDecimal.valueOf(amount).setScale(2));
+//		else this.balance = balance.subtract(BigDecimal.valueOf(amount).negate().setScale(2));
 	}
 	
 }

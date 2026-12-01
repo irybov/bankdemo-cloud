@@ -63,8 +63,8 @@ import tools.jackson.databind.ObjectMapper;
 
 class OperationServiceTest {
 
-	@Mock
-	private BillClient billClient;
+//	@Mock
+//	private BillClient billClient;
 //	private RestTemplate restTemplate;
 	@Spy
 	private ObjectMapper objectMapper;
@@ -96,7 +96,7 @@ class OperationServiceTest {
 	void set_up() {
 //		txOps = TransactionOperations.withoutTransaction();
 		autoClosable = MockitoAnnotations.openMocks(this);
-		service = new OperationService(billClient, objectMapper, repo, jdbc, queryFactory, txOps);
+		service = new OperationService(objectMapper, repo, jdbc, queryFactory, txOps);
 	}
 	
 	@Test

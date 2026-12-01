@@ -33,7 +33,10 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.util.Streamable;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
+
+import com.hazelcast.core.HazelcastInstance;
 
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 //@Sql("/test-accounts-h2.sql")
@@ -41,6 +44,9 @@ import org.springframework.test.context.jdbc.Sql;
 @TestPropertySource(properties = "spring.config.location=classpath:/")
 @TestInstance(Lifecycle.PER_CLASS)
 public class AccountJDBCTest {
+	
+    @MockitoBean
+    private HazelcastInstance hazelcastInstance;
 
 	@Autowired
 	private AccountJDBC jdbc;

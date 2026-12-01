@@ -65,7 +65,7 @@ class OperationOutboxRepoTest {
         // 1st item succeeds -> SENT
         doNothing().when(billClient).updateBalance(eq(id1), anyMap());
         // 2nd item fails with transient 500 -> stays PENDING, attempts=3, backoff=40s
-        doThrow(new RuntimeException("Service Unavailable"))
+        doThrow(new RuntimeException("Service unavailable"))
             .when(billClient).updateBalance(eq(id2), anyMap());
 
         Instant beforeRun = Instant.now();

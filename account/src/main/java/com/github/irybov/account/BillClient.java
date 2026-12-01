@@ -28,10 +28,10 @@ public interface BillClient {
 	public Set<BillDTO> getList(@PathVariable int owner);
 //	default List<BillDTO> emptyList(Throwable exception) {return new ArrayList<>();}
 //	default Set<BillDTO> emptyList(int owner, Throwable exception) {return new LinkedHashSet<>();}
-	
+/*	
 	@PostMapping
 	public BillDTO create(@RequestParam String currency, @RequestParam int owner);
-	
 	@DeleteMapping("/{id}")
 	public void delete(@PathVariable int id);
+*/	
 }

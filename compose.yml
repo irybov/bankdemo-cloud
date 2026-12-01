@@ -13,8 +13,6 @@ secrets:
     file: ./config_encrypt_key.txt
 #  token_secret:
 #    file: ./token_secret.txt
-#  admin_secret:
-#    file: ./admin_secret.txt
 
 volumes:
   h2-data:
@@ -166,7 +164,7 @@ services:
 #    build:
 #      context: ./admin
 #      dockerfile: Dockerfile
-    image: ${IMAGE_PREFIX}/config:${APP_VERSION}
+    image: ${IMAGE_PREFIX}/admin:${APP_VERSION}
     expose:
       - "8080"
 #    ports:
@@ -194,7 +192,7 @@ services:
 #    build:
 #      context: ./eureka
 #      dockerfile: Dockerfile
-    image: ${IMAGE_PREFIX}/config:${APP_VERSION}
+    image: ${IMAGE_PREFIX}/eureka:${APP_VERSION}
     expose:
       - "8761"
 #    ports:
@@ -223,7 +221,7 @@ services:
 #    build:
 #      context: ./gateway
 #      dockerfile: Dockerfile
-    image: ${IMAGE_PREFIX}/config:${APP_VERSION}
+    image: ${IMAGE_PREFIX}/gateway:${APP_VERSION}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -266,7 +264,7 @@ services:
 #    build:
 #      context: ./operation
 #      dockerfile: Dockerfile
-    image: ${IMAGE_PREFIX}/config:${APP_VERSION}
+    image: ${IMAGE_PREFIX}/operation:${APP_VERSION}
     expose:
       - "8080"
     depends_on:
@@ -300,7 +298,7 @@ services:
 #    build:
 #      context: ./notificator
 #      dockerfile: Dockerfile
-    image: ${IMAGE_PREFIX}/config:${APP_VERSION}
+    image: ${IMAGE_PREFIX}/notificator:${APP_VERSION}
     expose:
       - "8080"
     depends_on:
@@ -326,7 +324,7 @@ services:
 #    build:
 #      context: ./account
 #      dockerfile: Dockerfile
-    image: ${IMAGE_PREFIX}/config:${APP_VERSION}
+    image: ${IMAGE_PREFIX}/account:${APP_VERSION}
     expose:
       - "8080"
     depends_on:
@@ -348,7 +346,7 @@ services:
         condition: service_completed_successfully
     environment:
       - SPRING_APPLICATION_NAME=account
-      - HAZELCAST_SERVER_ADDRESSES=${HAZELCAST_SERVER_ADDRESSES}
+#      - HAZELCAST_SERVER_ADDRESSES=${HAZELCAST_SERVER_ADDRESSES}
       - TOKEN_LIFETIME=300
 #      - TOKEN_SECRET_FILE=/run/secrets/token_secret
     env_file:
@@ -369,7 +367,7 @@ services:
 #    build:
 #      context: ./bill
 #      dockerfile: Dockerfile
-    image: ${IMAGE_PREFIX}/config:${APP_VERSION}
+    image: ${IMAGE_PREFIX}/bill:${APP_VERSION}
     expose:
       - "8080"
     depends_on:
@@ -393,7 +391,7 @@ services:
         condition: service_completed_successfully
     environment:
       - SPRING_APPLICATION_NAME=bill
-      - HAZELCAST_SERVER_ADDRESSES=${HAZELCAST_SERVER_ADDRESSES}
+#      - HAZELCAST_SERVER_ADDRESSES=${HAZELCAST_SERVER_ADDRESSES}
     env_file:
       - .env
     networks:

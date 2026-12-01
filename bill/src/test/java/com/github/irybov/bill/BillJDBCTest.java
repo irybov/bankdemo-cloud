@@ -28,7 +28,10 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
+
+import com.hazelcast.core.HazelcastInstance;
 
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 //@Sql("/test-bill-h2.sql")
@@ -36,6 +39,9 @@ import org.springframework.test.context.jdbc.Sql;
 @TestPropertySource(properties = "spring.config.location=classpath:/")
 @TestInstance(Lifecycle.PER_CLASS)
 public class BillJDBCTest {
+	
+    @MockitoBean
+    private HazelcastInstance hazelcastInstance;
 
 	@Autowired
 	private BillJDBC jdbc;
@@ -118,25 +124,30 @@ public class BillJDBCTest {
 	@Test
 	void can_update_balance() {
 		
+		Bill tempBill = new Bill("USD", 5);
+		tempBill.create();
+		tempBill = jdbc.save(tempBill);
+		int tempId = tempBill.getId();
+		
 		Map<Integer, Double> data = new LinkedHashMap<>();
 		data.put(1, 5.00);
-		data.put(5, 1.00);
+		data.put(tempId, 1.00);
 		
-//		List<Bill> bills = jdbc.findByIdIn(data.keySet());
 		Set<Bill> bills = jdbc.findByIdIn(data.keySet());
+		assertThat(bills).hasSize(2);
 		bills.forEach(bill -> bill.update(data.get(bill.getId())));
-//		assertThat(bills.get(0).getBalance().doubleValue() == 15.00);
-		assertThat(bills.iterator().next().getBalance().doubleValue() == 15.00);
+//		assertThat(bills.iterator().next().getBalance().doubleValue() == 15.00).isTrue();
 		
 		jdbc.saveAll(bills);		
 		Bill bill = jdbc.findById(1).get();
-//		bill.update(5.00);
-//		bill = jdbc.save(bill);
-		assertThat(bill.getBalance().doubleValue() == 15.00);
+		assertThat(bill.getBalance().doubleValue() == 15.00).isTrue();
 		
 		bill.update(-20.00);
 		bill = jdbc.save(bill);
-		assertThat(bill.getBalance().doubleValue() == -5.00);
+		assertThat(bill.getBalance().doubleValue() == -5.00).isTrue();
+		
+		tempBill = jdbc.findById(tempId).get();
+		assertThat(tempBill.getBalance().doubleValue() == 1.00).isTrue();
 	}
 	
 	@Test

@@ -35,6 +35,7 @@ import org.apache.hc.client5.http.io.HttpClientConnectionManager;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
@@ -133,6 +134,7 @@ public class AppIT {
             config.getNetworkConfig().addAddress(hazelcastAddress);
             return config;
         }
+/*        
         @Bean
         @Primary
         public HazelcastInstance hazelcastInstance() {
@@ -143,7 +145,7 @@ public class AppIT {
         public CacheManager cacheManager() {
             return new HazelcastCacheManager(hazelcastInstance());
         }
-        
+*/        
         @Bean
         public CloseableHttpClient feignHttpClient() {
             return HttpClients.custom()
@@ -437,9 +439,7 @@ public class AppIT {
 		.expectStatus().isNotFound()
 		.expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
 		.expectBody(String.class)
-		.value(body -> {
-			assertTrue(body.contains("Account with phone 5555555555 not found"));
-		});
+		.value(body -> {assertTrue(body.contains("Account with phone 5555555555 not found"));});
 		
 		// ResponseEntity<String> response = 
 		// 		testRestTemplate.getForEntity("/accounts/5555555555", String.class);
@@ -638,7 +638,7 @@ public class AppIT {
 // //        assertThat(list.contains("Password must not be blank"), is(true));
 //         assertThat(list.contains("Password should be 10-60 symbols length"), is(true));
 	}
-	
+	@Disabled
 	@Test
 	void can_add_bill() throws JsonProcessingException, URISyntaxException {
 		
@@ -695,7 +695,7 @@ public class AppIT {
 //	    mockServer.reset();
 		wireMockServer.verify(WireMock.exactly(1), WireMock.postRequestedFor(WireMock.urlEqualTo(requestURI)));
 	}
-	
+	@Disabled
 	@Test
 	void fail_to_add_bill() {
 		
@@ -722,7 +722,7 @@ public class AppIT {
         // assertThat(list.size(), is(1));
         // assertThat(list.contains("Currency should be 3 capital letters"), is(true));
 	}
-	
+	@Disabled
 	@Test
 	void can_delete_bill() {
 		

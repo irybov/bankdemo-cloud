@@ -77,13 +77,13 @@ public class OperationController {
 	}
 	
 	@Operation(description = "Gets page of operations")
-//	@PagebleAPI
+	@ApiResponse(responseCode = "200", description = "Page of operations")
 	@GetMapping("/{id}/page")
 	public Page<com.github.irybov.operation.Operation> getPage(
 			@Parameter(description = "ID of one or both operation participants", example = "42")
 			@PathVariable int id, 
-			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Optional<LocalDate> mindate, 
-			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Optional<LocalDate> maxdate,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Optional<LocalDate> mindate, 
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Optional<LocalDate> maxdate,
 			@RequestParam(required = false) Double minval, 
 			@RequestParam(required = false) Double maxval,
 			@Parameter(description = "Transaction type", example = "TRANSFER")

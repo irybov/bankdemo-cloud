@@ -251,7 +251,7 @@ public class AccountServiceTest {
 //		verify(jdbc).save(account);
 		verify(self).update(any(Account.class));
 	}
-	
+/*	
 	@Test
 	void can_add_bill() {
 		
@@ -302,7 +302,7 @@ public class AccountServiceTest {
 		verify(txOps).execute(any());
 		verify(txOps).executeWithoutResult(any());
 	}
-	
+*/	
 	@AfterEach
 	void clear() {service = null; account = null;}
 	

@@ -1,17 +1,13 @@
 package com.github.irybov.bill;
 
-import java.math.BigDecimal;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.LinkedList;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.annotation.CacheConfig;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
@@ -20,7 +16,8 @@ import org.springframework.cache.annotation.Caching;
 import org.springframework.cloud.stream.function.StreamBridge;
 // import org.springframework.cloud.stream.messaging.Source;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.jdbc.core.BatchPreparedStatementSetter;
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
@@ -29,9 +26,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
 
+import com.github.irybov.shared.AccountRequest;
+import com.github.irybov.shared.AccountServiceGrpc;
 import com.github.irybov.shared.BillDTO;
 
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 
 // @EnableBinding(Source.class)
@@ -47,32 +49,64 @@ public class BillService {
 	// private final Source source;
 	private final StreamBridge streamBridge;
 	
+//	private final ObjectProvider<BillService> self;
 	@Lazy
-	@Autowired
-	private BillService self;
+	private final BillService self;
+	private final AccountServiceGrpc.AccountServiceBlockingStub accountClient;
 	
 	private static final String BILLS = "bills";
 	private static final String DTOS = "dtos";
 	private static final String SETS = "sets";
 	
+	@Transactional(propagation = Propagation.NEVER)
+	public BillDTO create(String currency, String phone) {
+	    // 1. Network gRPC call happens OUTSIDE any DB transaction
+	    int owner = fetchAccountIdByPhone(phone);
+	    // 2. DB save + cache updates happen inside a short, atomic transaction
+	    return self.saveNewBill(currency, owner);
+	}
+	@Transactional
 	@CachePut(cacheNames = DTOS, key = "#result.id")
-	public BillDTO create(String currency, int owner) {
+	public BillDTO saveNewBill(String currency, int owner) {
 		
-		Bill bill = new Bill(currency, owner);
-		bill.create();
-		bill = jdbc.save(bill);
+	    Bill bill = new Bill(currency, owner);
+	    bill.create();
+	    bill = jdbc.save(bill);
 
-		BillDTO dto = mapStruct.toDTO(bill);
-//		BillDTO dto = self.getOne(bill.getId());
-		Set<BillDTO> list = self.getList(bill.getOwner());
-		list.add(dto);
-		self.updateCachedList(owner, list);
-		
-		return dto;
+	    BillDTO dto = mapStruct.toDTO(bill);
+
+	    // Note: Evicting SETS (or updating a fresh copy) stays safe with TransactionAwareCacheManagerProxy
+	    Set<BillDTO> list = new HashSet<>(self.getList(owner));
+	    list.add(dto);
+	    self.updateCachedList(owner, list);
+
+	    return dto;
+	}
+	private int fetchAccountIdByPhone(String phone) {
+	    try {
+	        AccountRequest request = AccountRequest.newBuilder()
+	                .setPhone(phone)
+	                .build();
+	        return accountClient.getAccountInfo(request).getId();
+	    } catch (StatusRuntimeException ex) {
+	        if (ex.getStatus().getCode() == Status.Code.NOT_FOUND) {
+	            throw new ResponseStatusException(
+	                HttpStatus.NOT_FOUND,
+	                ex.getStatus().getDescription()
+	            );
+	        }
+	        throw new ResponseStatusException(
+	            HttpStatus.BAD_GATEWAY,
+	            "Account service error: " + ex.getStatus().getCode(),
+	            ex
+	        );
+	    }
 	}
 	
 	@Transactional(readOnly = true, noRollbackFor = Exception.class)
-	@Cacheable(cacheNames = DTOS, key = "#id", sync = true)
+//	@Transactional(readOnly = true)
+//	@Cacheable(cacheNames = DTOS, key = "#id", sync = true)
+	@Cacheable(cacheNames = DTOS, key = "#id")
 	public BillDTO getOne(int id) {return mapStruct.toDTO(self.getBill(id));}
 	
 	@Transactional(readOnly = true, noRollbackFor = Exception.class)
@@ -82,6 +116,18 @@ public class BillService {
 	
 	public boolean changeStatus(int id) {
 		
+	    Timestamp now = Timestamp.from(Instant.now());
+	    int updated = template.update(
+	        "UPDATE bankdemo.bills SET is_active = NOT is_active, updated_at = ? WHERE id = ?", now, id
+//	        "UPDATE bankdemo.bills SET is_active = NOT is_active WHERE id = ?", id
+	    );
+	    if (updated == 0) {
+	        throw new EmptyResultDataAccessException("Bill not found with id: " + id, 1);
+	    }
+	    boolean isActive = Boolean.TRUE.equals(
+	        template.queryForObject("SELECT is_active FROM bankdemo.bills WHERE id = ?", Boolean.class, id)
+	    );
+/*		
 		String select = String.format("SELECT is_active FROM bankdemo.bills WHERE id = %d", id);
 		boolean isActive = template.queryForObject(select, Boolean.class);
 		isActive = !isActive;
@@ -89,41 +135,47 @@ public class BillService {
 		String update = 
 				String.format("UPDATE bankdemo.bills SET is_active = %b WHERE id = %d", isActive, id);
 		template.update(update);
-		
-		Bill bill = self.getBill(id);
-		bill.setActive(isActive);
-		self.updateCachedBill(bill);
-		BillDTO dto = self.getOne(id);
-		Set<BillDTO> dtos = self.getList(bill.getOwner());
-		dtos.remove(dto);
-		dto.setActive(isActive);
-		dto = self.updateCachedDTO(dto);
-		dtos.add(dto);
-		int owner = bill.getOwner();
-		self.updateCachedList(owner, dtos);
-		
+*/	
+	    Bill bill = self.getBill(id);
+	    bill.setActive(isActive);
+	    bill.setUpdatedAt(now); // keeps entity cache 100% synced up with DB!
+	    self.updateCachedBill(bill);
+	    
+//	    BillDTO dto = mapStruct.toDTO(bill);
+	    BillDTO dto = self.getOne(id);
+	    dto.setActive(isActive);
+	    int owner = bill.getOwner();
+	    Set<BillDTO> dtos = self.getList(owner);
+	    dtos.remove(dto);
+	    dto = self.updateCachedDTO(dto);
+	    dtos.add(dto);
+	    self.updateCachedList(owner, dtos);
+//	    self.deleteCachedList(bill.getOwner());		
 		return isActive;
 	}
 	
 	public void updateBalance(Map<Integer, Double> data) {
 		
-//		List<Bill> bills = jdbc.findByIdIn(data.keySet());
 		Set<Bill> bills = jdbc.findByIdIn(data.keySet());
-//		bills.forEach(bill -> bill.update(data.get(bill.getId())));
+		Map<Integer, Set<BillDTO>> ownerLists = new HashMap<>();
 		
 		for(Bill bill : bills) {
 			int id = bill.getId();
 			bill.update(data.get(id));
 			self.updateCachedBill(bill);
+			
 			BillDTO dto = self.getOne(id);
-			int owner = bill.getOwner();
-			Set<BillDTO> dtos = self.getList(owner);
-			dtos.remove(dto);
 			dto.setBalance(bill.getBalance());
 			dto = self.updateCachedDTO(dto);
+			
+			int owner = bill.getOwner();
+			// Fetches from Hazelcast only on the 1st bill for this owner; reuses the local Set after
+			Set<BillDTO> dtos = ownerLists.computeIfAbsent(owner, o -> self.getList(o));
+			dtos.remove(dto);
 			dtos.add(dto);
-			self.updateCachedList(owner, dtos);
 		}
+	    // Flush each owner's updated set once
+	    ownerLists.forEach((owner, dtos) -> self.updateCachedList(owner, dtos));
 		jdbc.saveAll(bills);
 /*		
 		template.batchUpdate("UPDATE bankdemo.bills SET balance = ? WHERE id = ?",
@@ -176,12 +228,20 @@ public class BillService {
 	public Set<BillDTO> updateCachedList(int owner, Set<BillDTO> list) {return list;}
 
 	@Transactional(propagation = Propagation.MANDATORY)
-	@CacheEvict(cacheNames = SETS, key = "#owner", beforeInvocation = true)
+//	@CacheEvict(cacheNames = SETS, key = "#owner", beforeInvocation = true)
+	@CacheEvict(cacheNames = SETS, key = "#owner")
 	public void deleteCachedList(int owner) {}
 	
-	@Transactional(readOnly = true, noRollbackFor = Exception.class)
-	@Cacheable(cacheNames = BILLS, key = "#id", sync = true)
-	public Bill getBill(int id) {return jdbc.findById(id).get();}
+	@Transactional(readOnly = true, noRollbackFor = Exception.class, propagation = Propagation.MANDATORY)
+//	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+//	@Cacheable(cacheNames = BILLS, key = "#id", sync = true)
+	@Cacheable(cacheNames = BILLS, key = "#id")
+	public Bill getBill(int id) {
+//		return jdbc.findById(id).get();
+	    return jdbc.findById(id).orElseThrow(
+	            () -> new EmptyResultDataAccessException("Bill not found with id: " + id, 1)
+	        );
+	}
 	
 	@Transactional(propagation = Propagation.MANDATORY)
 	@CachePut(cacheNames = BILLS, key = "#result.id", unless = "#result == null")

@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 
@@ -63,10 +64,15 @@ public class BillController {
 			@Parameter(description = "Currency international ID code", example = "SEA")
 			@Pattern(regexp = "^[A-Z]{3}$", message = "Currency should be 3 capital letters")
 			@RequestParam String currency, 
-			@Positive(message = "Owner's id should be positive")
-			@Parameter(description = "ID of the account to add new bill", example = "42")
-			@RequestParam int owner) {
-		return service.create(currency, owner);
+//			@Positive(message = "Owner's id should be positive")
+//			@Parameter(description = "ID of the account to add new bill", example = "42")
+//			@RequestParam int owner) {
+			@Parameter(description = "10-digit account phone number", example = "1234567890")
+			@NotBlank(message = "Phone number must not be blank")
+			@Pattern(regexp = "^\\d{10}$", message = "Please input phone number like a row of 10 digits")
+			@RequestParam String phone) {
+//		return service.create(currency, owner);
+		return service.create(currency, phone);
 	}
 	
 	@Operation(description = "Fetches one bill")
@@ -124,19 +130,25 @@ public class BillController {
 		service.delete(id);
 	}
 	
-	@ResponseStatus(code = HttpStatus.NOT_FOUND)
-    @ExceptionHandler(value = {NoSuchElementException.class, EmptyResultDataAccessException.class})
-    protected void handleSearchingException(RuntimeException e) {}
+//	@ResponseStatus(code = HttpStatus.NOT_FOUND)
+    @ExceptionHandler(value = {EmptyResultDataAccessException.class, NoSuchElementException.class})
+    protected ResponseEntity<String> handleSearchingException(RuntimeException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+	}
+	
     @ExceptionHandler(HandlerMethodValidationException.class)
 	protected ResponseEntity<List<String>> handleMethodValidationException(HandlerMethodValidationException exc) {
 		List<String> errors = exc.getParameterValidationResults()
 			.stream()
-			.map(ParameterValidationResult::getResolvableErrors)
-			.flatMap(List::stream)
+//			.map(ParameterValidationResult::getResolvableErrors)
+//			.flatMap(List::stream)
+	        .flatMap(result -> result.getResolvableErrors().stream())
 			.map(MessageSourceResolvable::getDefaultMessage)
-			.collect(Collectors.toList());
+//			.collect(Collectors.toList());
+			.toList();
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errors);
 	}
+    
 	@ExceptionHandler(ConstraintViolationException.class)
     protected ResponseEntity<List<String>> handleValidationException(ConstraintViolationException e) {
 	    List<String> violations = new ArrayList<String>();

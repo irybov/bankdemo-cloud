@@ -10,12 +10,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -59,8 +62,14 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
 
+import com.github.irybov.shared.AccountRequest;
+import com.github.irybov.shared.AccountResponse;
+import com.github.irybov.shared.AccountServiceGrpc;
 import com.github.irybov.shared.BillDTO;
+
+import io.grpc.Status;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 //@ExtendWith(MockitoExtension.class)
@@ -79,6 +88,8 @@ public class BillServiceTest {
 	private BillService service;
 	@Mock
 	private BillService self;
+	@Mock
+	private AccountServiceGrpc.AccountServiceBlockingStub accountClient;
 	
 	private AutoCloseable autoClosable;
 	private Bill bill;
@@ -95,29 +106,56 @@ public class BillServiceTest {
 	@BeforeEach
 	void set_up() {
 		autoClosable = MockitoAnnotations.openMocks(this);
-		service = new BillService(mapStruct, jdbc, template, streamBridge);
 		ReflectionTestUtils.setField(service, "self", self);
+		service = new BillService(mapStruct, jdbc, template, streamBridge, self, accountClient);
 		dto = mapStruct.toDTO(bill);
 //		TransactionSynchronizationManager.initSynchronization();
 	}
 	
 	@Test
 	void can_create() {
-//		Optional<Bill> optional = Optional.of(bill);
-//		when(jdbc.findById(anyInt())).thenReturn(optional);
-//		when(self.getBill(anyInt())).thenReturn(bill);
-//		when(self.getOne(anyInt())).thenReturn(dto);
-		when(self.getList(anyInt())).thenReturn(new LinkedHashSet<>());
-		bill.setId(0);
-		when(jdbc.save(any(Bill.class))).thenReturn(bill);
-		assertThat(service.create(bill.getCurrency(), bill.getOwner()))
-		.isExactlyInstanceOf(BillDTO.class);
-		verify(jdbc).save(any(Bill.class));
-//		verify(self).getOne(anyInt());
-//		verify(self).getBill(anyInt());
-//		verify(jdbc).findById(anyInt());
-		verify(self).getList(anyInt());
-		bill.setId(null);
+	    String phone = "0000000000";
+	    int ownerId = 1;
+	    BillDTO expectedDto = new BillDTO();
+
+	    when(accountClient.getAccountInfo(AccountRequest.newBuilder().setPhone(phone).build()))
+	            .thenReturn(AccountResponse.newBuilder().setId(ownerId).build());
+	    when(self.saveNewBill(bill.getCurrency(), ownerId)).thenReturn(expectedDto);
+
+	    assertThat(service.create(bill.getCurrency(), phone))
+	            .isSameAs(expectedDto);
+
+	    verify(accountClient).getAccountInfo(AccountRequest.newBuilder().setPhone(phone).build());
+	    verify(self).saveNewBill(bill.getCurrency(), ownerId);
+	}
+
+	@Test
+	void can_save_new_bill() {
+	    int ownerId = bill.getOwner();
+	    when(self.getList(ownerId)).thenReturn(new LinkedHashSet<>());
+	    bill.setId(0);
+	    when(jdbc.save(any(Bill.class))).thenReturn(bill);
+
+	    assertThat(service.saveNewBill(bill.getCurrency(), ownerId))
+	            .isExactlyInstanceOf(BillDTO.class);
+
+	    verify(jdbc).save(any(Bill.class));
+	    verify(self).getList(ownerId);
+	    verify(self).updateCachedList(eq(ownerId), anySet());
+	    bill.setId(null);
+	}
+	
+	@Test
+	void create_throws_not_found_when_account_missing() {
+	    String phone = "0000000000";
+	    when(accountClient.getAccountInfo(any()))
+	            .thenThrow(Status.NOT_FOUND.withDescription("Account not found").asRuntimeException());
+
+	    assertThatThrownBy(() -> service.create("SEA", phone))
+	            .isInstanceOf(ResponseStatusException.class)
+	            .hasMessageContaining("404 NOT_FOUND");
+
+	    verifyNoInteractions(jdbc);
 	}
 /*	
 	@Test
@@ -186,31 +224,49 @@ public class BillServiceTest {
 		
 		when(self.getBill(anyInt())).thenReturn(bill);
 		when(self.getOne(anyInt())).thenReturn(dto);
+		when(self.updateCachedDTO(any(BillDTO.class))).thenReturn(dto);
 //		Optional<Bill> optional = Optional.of(bill);
 //		when(jdbc.findById(anyInt())).thenReturn(optional);
 		
 		boolean isActive = true;
-		when(template.queryForObject(anyString(), eq(Boolean.class))).thenReturn(isActive);
-		when(template.update(anyString())).thenReturn(anyInt());
+		when(template.queryForObject(anyString(), eq(Boolean.class), anyInt())).thenReturn(!isActive);
+//		when(template.update(anyString(), anyInt())).thenReturn(1);
+		when(template.update(anyString(), any(), anyInt())).thenReturn(1);
 //		doNothing().when(template.update(anyString()));
-		assertThat(service.changeStatus(anyInt())).isFalse();
-		verify(template).queryForObject(anyString(), eq(Boolean.class));
-		verify(template).update(anyString());
+		assertThat(service.changeStatus(1)).isFalse();
+		verify(template).queryForObject(anyString(), eq(Boolean.class), anyInt());
+//		verify(template).update(anyString(), anyInt());
+		verify(template).update(anyString(), any(), anyInt());
 		
 //		verify(jdbc).findById(anyInt());
 		verify(self).getBill(anyInt());
 		verify(self).getOne(anyInt());
+		verify(self).getList(anyInt());
+		verify(self).updateCachedDTO(any(BillDTO.class));
+		verify(self).updateCachedList(anyInt(), any(Set.class));
 	}
 	
 	@Test
 	void try_change_status() {
-		final int id = new Random().nextInt();
+		
+	    final int id = new Random().nextInt();
+	    
+//	    when(template.update(anyString(), eq(id))).thenReturn(0);
+	    when(template.update(anyString(), any(), eq(id))).thenReturn(0);
+	    assertThrows(EmptyResultDataAccessException.class, () -> service.changeStatus(id));
+	    assertThatThrownBy(() -> service.changeStatus(id)).isInstanceOf(EmptyResultDataAccessException.class);
+	    assertThatExceptionOfType(EmptyResultDataAccessException.class).isThrownBy(() -> service.changeStatus(id));
+//	    verify(template, times(3)).update(anyString(), eq(id));
+	    verify(template, times(3)).update(anyString(), any(), eq(id));
+	    verifyNoMoreInteractions(template);
+/*	    
 		when(template.queryForObject(anyString(), eq(Boolean.class)))
 			.thenThrow(new EmptyResultDataAccessException(1));
 		assertThrows(EmptyResultDataAccessException.class, () -> service.changeStatus(id));
 		assertThatThrownBy(() -> service.changeStatus(id)).isInstanceOf(EmptyResultDataAccessException.class);
 		assertThatExceptionOfType(EmptyResultDataAccessException.class).isThrownBy(() -> service.changeStatus(id));
 		verify(template, times(3)).queryForObject(anyString(), eq(Boolean.class));
+*/		
 	}
 	
 	@Test

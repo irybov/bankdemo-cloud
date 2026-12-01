@@ -13,5 +13,4 @@ public class OperationPage {
     private int pageSize = 20;
     private Sort.Direction sortDirection = Sort.Direction.DESC;
     private String sortBy = "id";
-	
 }

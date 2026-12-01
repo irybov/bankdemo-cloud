@@ -39,7 +39,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class OperationService {
 
-	private final BillClient billClient;
+//	private final BillClient billClient;
 //	private final RestTemplate restTemplate;
 	private final ObjectMapper objectMapper;
 	private final OperationOutboxRepo repo;

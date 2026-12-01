@@ -3,7 +3,11 @@ package com.github.irybov.bill;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,6 +39,7 @@ import org.springframework.cloud.stream.function.StreamBridge;
 // import org.springframework.cloud.stream.test.binder.TestSupportBinderConfiguration;
 // import org.springframework.cloud.stream.test.matcher.MessageQueueMatcher;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.boot.webtestclient.autoconfigure.WebTestClientBuilderCustomizer;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -53,6 +58,7 @@ import org.springframework.messaging.Message;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -67,6 +73,8 @@ import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
+import com.github.irybov.shared.AccountResponse;
+import com.github.irybov.shared.AccountServiceGrpc;
 import com.github.irybov.shared.BillDTO;
 import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
@@ -75,9 +83,11 @@ import com.hazelcast.spring.cache.HazelcastCacheManager;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
 	    "hazelcast.cluster.name=dummy",
-	    "hazelcast.server.addresses=dummy"
+	    "hazelcast.server.addresses=dummy",
+        "server.tomcat.connection-timeout=1h",
+        "server.tomcat.keep-alive-timeout=1h"
 	})
-@AutoConfigureWebTestClient
+@AutoConfigureWebTestClient(timeout = "1h")
 @EnableTestBinder
 @TestInstance(Lifecycle.PER_CLASS)
 //@Import(TestSupportBinderConfiguration.class)
@@ -88,6 +98,9 @@ public class AppIT {
 	private CacheManager cacheManager;
 	private static final int HAZELCAST_PORT = 5701;
 	private static final String HAZELCAST_CONFIG = "hazelcast-server.xml";
+	
+	@MockitoBean
+	private AccountServiceGrpc.AccountServiceBlockingStub accountClient;
 //	@Container
 //	@ServiceConnection
 	private static final GenericContainer<?> HAZELCAST_CONTAINER = new GenericContainer<>("hazelcast/hazelcast:5.7.0-slim")
@@ -118,14 +131,27 @@ public class AppIT {
     }
     @TestConfiguration
     static class TestConfig {
+    	
         @Bean
         @Primary
         public ClientConfig clientConfig() {
             ClientConfig config = new ClientConfig();
+            // 1. Infinite cluster reconnect/connect time (-1 = infinite)
+            config.getConnectionStrategyConfig()
+                  .getConnectionRetryConfig()
+                  .setClusterConnectTimeoutMillis(-1L);
+            // 2. Infinite socket connection timeout (0 = infinite)
+            config.getNetworkConfig()
+                  .setConnectionTimeout(0);
+            // 3. Long heartbeat & invocation timeouts for paused breakpoints
+            config.setProperty("hazelcast.client.heartbeat.timeout", String.valueOf(Integer.MAX_VALUE));
+            config.setProperty("hazelcast.client.invocation.timeout.seconds", "86400");
+            
             config.setClusterName("flat");
             config.getNetworkConfig().addAddress(hazelcastAddress);
             return config;
         }
+/*        
         @Bean
         @Primary
         public HazelcastInstance hazelcastInstance() {
@@ -136,6 +162,11 @@ public class AppIT {
         public CacheManager cacheManager() {
             return new HazelcastCacheManager(hazelcastInstance());
         }
+*/
+//        @Bean
+//        public WebTestClientBuilderCustomizer responseTimeoutCustomizer() {
+//            return builder -> builder.responseTimeout(Duration.ofHours(1));
+//        }
     }
 	
 	@Autowired
@@ -202,11 +233,14 @@ public class AppIT {
 	@Test
 	void multi_test() throws JsonProcessingException {
 		
-		// create
+		when(accountClient.getAccountInfo(any()))
+	    .thenReturn(AccountResponse.newBuilder().setId(1).build());
+		// create new bill
         String url = "http://"+uri+":"+port+"/bills";
         UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString(url)
 	        .queryParam("currency", "SEA")
-	        .queryParam("owner", 1);        
+//	        .queryParam("owner", 1);
+        	.queryParam("phone", "1111111111");
 //        ResponseEntity<Void> response = restTemplate.exchange(uriBuilder.toUriString(), 
 //        		HttpMethod.POST, null, Void.class);
 //        assertThat(response.getStatusCode(), is(HttpStatus.CREATED));
@@ -227,25 +261,32 @@ public class AppIT {
 	    assertThat(bill.isActive(), is(true));
 	    
 	    // failed creation
-        uriBuilder = UriComponentsBuilder.fromUriString(url)
+	    URI targetUri = UriComponentsBuilder.fromUriString(url)
     	        .queryParam("currency", "coin")
-    	        .queryParam("owner", -1); 
+//    	        .queryParam("owner", -1);
+        		.queryParam("phone", " ")
+                .build()
+                .encode()
+                .toUri();
 				
 		webTestClient
 		// .mutate()
 		// .responseTimeout(Duration.ofMinutes(5))
 		// .build()
 		.post()
-		.uri(uriBuilder.toUriString())
+//		.uri(uriBuilder.toUriString())
+		.uri(targetUri)
 		.exchange()
 		.expectStatus().isBadRequest()
 		// .expectBodyList(String.class)
 		.expectBody(new ParameterizedTypeReference<List<String>>(){})
 		.consumeWith(response -> {
 			List<String> list = response.getResponseBody();
-			assertThat(list.size(), is(2));
+			assertThat(list.size(), is(3));
 			assertThat(list.contains("Currency should be 3 capital letters"), is(true));
-			assertThat(list.contains("Owner's id should be positive"), is(true));
+//			assertThat(list.contains("Owner's id should be positive"), is(true));
+			assertThat(list.contains("Phone number must not be blank"), is(true));
+			assertThat(list.contains("Please input phone number like a row of 10 digits"), is(true));
 		});
 		// .hasSize(2)
 		// .contains("Currency should be 3 capital letters", "Owner's id should be positive");
@@ -257,7 +298,7 @@ public class AppIT {
         assertThat(violations.getBody().contains("Currency should be 3 capital letters"), is(true));
         assertThat(violations.getBody().contains("Owner's id should be positive"), is(true));
  */        
-        // get one
+        // get one bill
 		bill = webTestClient.get()
 		.uri("/bills/1")
 		.exchange()
@@ -273,12 +314,14 @@ public class AppIT {
 //	    assertThat(bill.getBody().getOwner(), is(1));
 	    assertThat(bill.isActive(), is(true));
 	    
-	    // absent one
+	    // absent bill
 		webTestClient.get()
 		.uri("/bills/5")
 		.exchange()
 		.expectStatus().isNotFound()
-		.expectBody().isEmpty();
+//		.expectBody().isEmpty();
+		.expectBody(String.class)
+		.value(body -> {assertTrue(body.contains("Bill not found with id: 5"));});
 	    // bill = restTemplate.getForEntity("/bills/5", BillDTO.class);
 	    // assertThat(bill.getStatusCode(), is(HttpStatus.NOT_FOUND));
 	    // assertThat(bill.hasBody(), is(false));
@@ -339,14 +382,16 @@ public class AppIT {
 //	    assertThat(bill.getBody().getOwner(), is(1));
 	    assertThat(bill.isActive(), is(false));
         
-        // failed change
+        // failed status change
         url = "http://"+uri+":"+port+"/bills/5/status";
         uriBuilder = UriComponentsBuilder.fromUriString(url);
 		webTestClient.patch()
 		.uri(uriBuilder.toUriString())
 		.exchange()
 		.expectStatus().isNotFound()
-		.expectBody().isEmpty();
+//		.expectBody().isEmpty();
+		.expectBody(String.class)
+		.value(body -> {assertTrue(body.contains("Bill not found with id: 5"));});
 /* 		
 		status = restTemplate.exchange(uriBuilder.toUriString(), 
         		HttpMethod.PATCH, null, Boolean.class);
@@ -375,11 +420,12 @@ public class AppIT {
 		.exchange()
 		.expectStatus().isOk()
 		.expectBody(new ParameterizedTypeReference<Set<BillDTO>>(){})
-		.value(body -> {assertThat(body).hasSize(2);
-						List<BillDTO> list = List.copyOf(body);
-						assertThat(list.get(0).getBalance().doubleValue(), is(7.00));
-						assertThat(list.get(1).getBalance().doubleValue(), is(44.00));
-						assertThat(list.get(1).isActive(), is(false));
+		.value(body -> {
+			assertThat(body).hasSize(2);
+			List<BillDTO> list = List.copyOf(body);
+			assertThat(list.get(0).getBalance().doubleValue(), is(7.00));
+			assertThat(list.get(1).getBalance().doubleValue(), is(44.00));
+			assertThat(list.get(1).isActive(), is(false));
 		});
 /* 
 		response = restTemplate.exchange("/bills/1/list", HttpMethod.GET, 
@@ -416,8 +462,9 @@ public class AppIT {
 		.exchange()
 		.expectStatus().isOk()
 		.expectBody(new ParameterizedTypeReference<Set<BillDTO>>(){})
-		.value(body -> {assertThat(body).hasSize(1);
-						assertThat(body.iterator().next().getBalance().doubleValue(), is(7.00));
+		.value(body -> {
+			assertThat(body).hasSize(1);
+			assertThat(body.iterator().next().getBalance().doubleValue(), is(7.00));
 		});
 /* 
 		response = restTemplate.exchange("/bills/1/list", HttpMethod.GET, 
