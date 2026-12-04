@@ -23,7 +23,7 @@ import lombok.EqualsAndHashCode.CacheStrategy;
 
 @Getter
 @Setter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 @Table(schema="bankdemo", name="operations_outbox")
 @ToString
 @EqualsAndHashCode(of = "id", cacheStrategy = CacheStrategy.NEVER)

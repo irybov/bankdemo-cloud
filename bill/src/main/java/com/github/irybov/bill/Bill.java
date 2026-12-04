@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.annotation.Version;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -33,6 +34,8 @@ public class Bill implements Serializable {
 	@Id
 	@Column("id")
 	private Integer id;
+	@Version
+	private Long version;
 	@CreatedDate
 	@Column("created_at")
 	private Timestamp createdAt;

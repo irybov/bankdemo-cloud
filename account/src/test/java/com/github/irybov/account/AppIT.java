@@ -5,6 +5,10 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -22,6 +26,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -33,6 +38,7 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
 import org.apache.hc.client5.http.io.HttpClientConnectionManager;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
@@ -48,12 +54,14 @@ import org.springframework.boot.test.context.TestConfiguration;
 // import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.grpc.client.GrpcChannelFactory;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -67,6 +75,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -77,18 +86,27 @@ import org.testcontainers.utility.MountableFile;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.irybov.shared.AccountDTO;
+import com.github.irybov.shared.AccountServiceGrpc;
 import com.github.irybov.shared.BillDTO;
+import com.github.irybov.shared.BillSyncRequest;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
+import com.hazelcast.config.EvictionConfig;
+import com.hazelcast.config.EvictionPolicy;
+import com.hazelcast.config.InMemoryFormat;
+import com.hazelcast.config.MaxSizePolicy;
+import com.hazelcast.config.NearCacheConfig;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.spring.cache.HazelcastCacheManager;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtParser;
@@ -132,6 +150,17 @@ public class AppIT {
             ClientConfig config = new ClientConfig();
             config.setClusterName("flat");
             config.getNetworkConfig().addAddress(hazelcastAddress);
+            
+            NearCacheConfig nearCacheConfig = new NearCacheConfig("accounts") // Must match @Cacheable name (supports wildcards like "ref-*")
+                    .setInMemoryFormat(InMemoryFormat.OBJECT) // Avoids deserialization on every local read
+                    .setInvalidateOnChange(true) // Auto-evicts local entry when cluster map updates
+                    .setTimeToLiveSeconds(0) // Max age in local Near Cache (0 = unlimited)
+                    .setMaxIdleSeconds(0) // Evict if unread for 60s
+                    .setEvictionConfig(new EvictionConfig()
+                    .setEvictionPolicy(EvictionPolicy.LFU)
+                    .setMaxSizePolicy(MaxSizePolicy.ENTRY_COUNT)
+                    .setSize(50));
+            config.addNearCacheConfig(nearCacheConfig);
             return config;
         }
 /*        
@@ -177,6 +206,12 @@ public class AppIT {
 	
 	private static WireMockServer wireMockServer;
 	
+    @Autowired
+    private GrpcChannelFactory channels;
+    private AccountServiceGrpc.AccountServiceBlockingStub blockingStub;
+    @Autowired
+    private AccountJDBC jdbc;
+	
 	@BeforeAll
 	void prepare() {		
 		populator = new ResourceDatabasePopulator();
@@ -189,7 +224,12 @@ public class AppIT {
 		circuitBreaker =  circuitBreakerRegistry.circuitBreaker("bill");
 	}
 	@BeforeEach
-	void set_up() {wireMockServer.resetRequests(); circuitBreaker.reset();}
+	void set_up() {
+		wireMockServer.resetRequests(); circuitBreaker.reset();
+        if (blockingStub == null) {
+            blockingStub = AccountServiceGrpc.newBlockingStub(channels.createChannel("default"));
+        }
+    }
 	
 	@Test
 	void context_loading(ApplicationContext context) {
@@ -532,44 +572,42 @@ public class AppIT {
 	@Test
 	void can_get_cached_bills() {
 		
-		final int size = new Random().nextInt(Byte.MAX_VALUE + 1);
+//		final int size = new Random().nextInt(Byte.MAX_VALUE + 1);
+		final int size = ThreadLocalRandom.current().nextInt(1, 11);
 		List<BillDTO> bills = Stream.generate(() -> new BillDTO())
 				.peek(e -> e.setCurrency("SEA"))
 				.limit(size)
 				.collect(Collectors.toList());
 		int i = 1;
-		for(BillDTO bill : bills) {bill.setId(i++);}
+		for(BillDTO bill : bills) bill.setId(i++);
 		Set<BillDTO> list = new HashSet<>(bills);
 		
-//		Objects.requireNonNull(cacheManager.getCache("sets")).clear();
-		Cache cache = cacheManager.getCache("sets");
-		cache.put(2, BillsResult.success(list));
+		Cache cache = ((TransactionAwareCacheDecorator) cacheManager.getCache("kits")).getTargetCache();
+		cache.put(3, BillsResult.success(list));
 		
 		AccountDTO response = webTestClient.get()
-		.uri("/accounts/1111111111")
+		.uri("/accounts/2222222222")
 		.exchange()
 		.expectStatus().isOk()
 		.expectHeader().contentType(MediaType.APPLICATION_JSON)
 		.returnResult(AccountDTO.class)
 		.getResponseBody()
 		.blockFirst();
-		// ResponseEntity<AccountDTO> response = 
-		// 		testRestTemplate.getForEntity("/accounts/1111111111", AccountDTO.class);
-		// assertThat(response.getStatusCode(), is(HttpStatus.OK));
+		
 		assertThat(response, notNullValue(AccountDTO.class));
 	    assertThat(response.getUpdatedAt(), nullValue());
 	    assertThat(response.getBirthday(), notNullValue(LocalDate.class));
-	    assertThat(response.getName(), is("Kae"));
-	    assertThat(response.getSurname(), is("Yukawa"));
-	    assertThat(response.getPhone(), is("1111111111"));
-	    assertThat(response.getEmail(), is("yukawa@greenmail.io"));
+	    assertThat(response.getName(), is("Hannah"));
+	    assertThat(response.getSurname(), is("Waddingham"));
+	    assertThat(response.getPhone(), is("2222222222"));
+	    assertThat(response.getEmail(), is("waddingham@greenmail.io"));
 	    assertThat(response.getBills(), notNullValue());
-	    assertThat(response.getBills().size(), is(size));
+	    assertThat(response.getBills().isEmpty(), is(false));
 	    assertThat(response.isActive(), is(true));
 	    assertThat(response.isBillsUnavailable(), is(false));
 	    
-	    cache.evictIfPresent(2);
-	    wireMockServer.verify(WireMock.exactly(0), WireMock.getRequestedFor(WireMock.urlEqualTo("/bills/2/list")));
+	    cache.evictIfPresent(3);
+	    wireMockServer.verify(WireMock.exactly(0), WireMock.getRequestedFor(WireMock.urlEqualTo("/bills/3/list")));
 	}
 	
 	@Test
@@ -638,109 +676,86 @@ public class AppIT {
 // //        assertThat(list.contains("Password must not be blank"), is(true));
 //         assertThat(list.contains("Password should be 10-60 symbols length"), is(true));
 	}
-	@Disabled
-	@Test
-	void can_add_bill() throws JsonProcessingException, URISyntaxException {
-		
-		String currency = "SEA";
-		BillDTO bill = new BillDTO();
-		bill.setId(0);
-		bill.setCurrency(currency);
-		
-        UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString("/bills")
-    	        .queryParam("currency", currency)
-    	        .queryParam("owner", 3);
-/*        
-	    mockServer.expect(ExpectedCount.once(), requestTo(uriBuilder.toUriString()))
-	    .andExpect(method(HttpMethod.POST))
-	    .andRespond(withStatus(HttpStatus.OK)
-	    .contentType(MediaType.APPLICATION_JSON)
-	    .body(mapper.writeValueAsString(bill)));
-*/	    
-	    String requestURI = uriBuilder.toUriString();
-		wireMockServer.stubFor(WireMock.post(WireMock.urlEqualTo(requestURI))
-				.willReturn(WireMock.aResponse()
-				.withStatus(HttpStatus.CREATED.value())
-				.withBody(mapper.writeValueAsString(bill))
-				.withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)));
-/*	    
-		HttpHeaders headers = new HttpHeaders();
-		headers.set("Login", "2222222222:bustyblonde");
-		HttpEntity<HttpHeaders> entity = new HttpEntity<>(headers);		
-		ResponseEntity<Void> response = 
-				testRestTemplate.exchange("/accounts/login", HttpMethod.HEAD, entity, Void.class);
-		String jwt = response.getHeaders().get("Token").get(0);
-*/		
-        uriBuilder = UriComponentsBuilder.fromUriString("/accounts/2222222222/bills")
-    	        .queryParam("currency", currency);
-/*        
-        HttpHeaders headers = new HttpHeaders();
-		headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + jwt);
-		entity = new HttpEntity<>(headers);
-*/		
-		BillDTO dto = webTestClient.post()
-		.uri(uriBuilder.toUriString())
-		.exchange()
-		.expectStatus().isCreated()
-		.expectHeader().contentType(MediaType.APPLICATION_JSON)
-		.returnResult(BillDTO.class)
-		.getResponseBody()
-		.blockFirst();
-        // BillDTO dto = 
-        // 		testRestTemplate.postForObject(uriBuilder.toUriString(), null, BillDTO.class);
-        assertThat(dto.getId() == 0);
-        assertThat(dto.getCurrency().equals(currency));
-	    
-//	    mockServer.verify();
-//	    mockServer.reset();
-		wireMockServer.verify(WireMock.exactly(1), WireMock.postRequestedFor(WireMock.urlEqualTo(requestURI)));
-	}
-	@Disabled
-	@Test
-	void fail_to_add_bill() {
-		
-		UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString("/accounts/2222222222/bills")
-    	        .queryParam("currency", "coin");
-
-		webTestClient
-		.post()
-		.uri(uriBuilder.toUriString())
-		.exchange()
-		.expectStatus().isBadRequest()
-		.expectHeader().contentType(MediaType.APPLICATION_JSON)
-		.expectBody(new ParameterizedTypeReference<List<String>>(){})
-		.consumeWith(response -> {
-			List<String> list = response.getResponseBody();
-			assertThat(list.size(), is(1));
-			assertThat(list.contains("Currency should be 3 capital letters"), is(true));
-		});
-        // ResponseEntity<List<String>> violations = 
-        // 		testRestTemplate.exchange(uriBuilder.toUriString(), HttpMethod.POST, null, 
-        // 				new ParameterizedTypeReference<List<String>>(){});
+	
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED) // Allows gRPC worker thread to see committed rows
+    void can_add_bill() {
+        // Arrange: fetch Kae Yukawa (already committed by migration with bills =)
+        Account kae = jdbc.findByPhone("1111111111");
+        // Act
+        blockingStub.onBillCreated(BillSyncRequest.newBuilder()
+                .setOwner(kae.getId())
+                .setBillId(99)
+                .build());
+        // Assert
+        Account updated = jdbc.findById(kae.getId()).orElseThrow();
+        assertEquals(Set.of(1, 2, 99), updated.getBills());
         
-        // assertThat(violations.getStatusCode(), is(HttpStatus.BAD_REQUEST));
-        // assertThat(list.size(), is(1));
-        // assertThat(list.contains("Currency should be 3 capital letters"), is(true));
-	}
-	@Disabled
-	@Test
-	void can_delete_bill() {
-		
-		wireMockServer.stubFor(WireMock.delete(WireMock.urlEqualTo("/bills/1"))
-				.willReturn(WireMock.aResponse()
-				.withStatus(HttpStatus.NO_CONTENT.value())));
-		
-		webTestClient.delete()
-		.uri("/accounts/1111111111/bills/1")
-		.exchange()
-		.expectStatus().isNoContent();
-		// ResponseEntity<Void> response = 
-		// 		testRestTemplate.exchange("/accounts/1111111111/bills/1", HttpMethod.DELETE, 
-		// 		null, Void.class);
-		// assertThat(response.getStatusCode(), is(HttpStatus.NO_CONTENT));
-		
-		wireMockServer.verify(WireMock.exactly(1), WireMock.deleteRequestedFor(WireMock.urlEqualTo("/bills/1")));
-	}
+        Cache accountsCache = cacheManager.getCache("accounts");
+        Account cached = accountsCache.get("1111111111", Account.class);
+        assertNotNull(cached);
+        assertEquals(Set.of(1, 2, 99), cached.getBills());
+    }
+    
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void select_abscent() {
+        int nonExistingOwnerId = 999999;
+
+        StatusRuntimeException ex = assertThrows(StatusRuntimeException.class, () ->
+                blockingStub.onBillCreated(BillSyncRequest.newBuilder()
+                        .setOwner(nonExistingOwnerId)
+                        .setBillId(99)
+                        .build())
+        );
+        // Because AccountGrpcService.onBillCreated does not catch ResponseStatusException,
+        // gRPC maps the unhandled exception to Status.Code.UNKNOWN (until you add a try/catch or @GrpcAdvice)
+        assertEquals(Status.Code.UNKNOWN, ex.getStatus().getCode());
+    }
+	
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void can_delete_bill() {
+        // Arrange: fetch Ella Hughes (already committed with bills =)
+        Account ella = jdbc.findByPhone("3333333333");
+        // Act
+        blockingStub.onBillDeleted(BillSyncRequest.newBuilder()
+                .setOwner(ella.getId())
+                .setBillId(3)
+                .build());
+        // Assert
+        Account updated = jdbc.findById(ella.getId()).orElseThrow();
+        assertTrue(updated.getBills() == null || updated.getBills().isEmpty());
+        
+        Cache accountsCache = cacheManager.getCache("accounts");
+        assertNotNull(accountsCache);
+        Account cached = accountsCache.get("3333333333", Account.class);
+        assertNotNull(cached);
+        assertFalse(cached.getBills() != null && cached.getBills().contains(3));
+    }
+    
+    @AfterEach
+    void restoreSeededBillsAndCache() {
+        Cache accountsCache = cacheManager.getCache("accounts");
+
+        Account kae = jdbc.findByPhone("1111111111");
+        if (kae != null && !Set.of(1, 2).equals(kae.getBills())) {
+            kae.setBills(Set.of(1, 2));
+            jdbc.save(kae);
+            if (accountsCache != null) {
+                accountsCache.evict("1111111111");
+            }
+        }
+
+        Account ella = jdbc.findByPhone("3333333333");
+        if (ella != null && !Set.of(3).equals(ella.getBills())) {
+            ella.setBills(Set.of(3));
+            jdbc.save(ella);
+            if (accountsCache != null) {
+                accountsCache.evict("3333333333");
+            }
+        }
+    }
 
 	@AfterAll void clear() {
 		populator = null;

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -71,8 +72,8 @@ public class AccountServiceTest {
 	private AccountMapperImpl mapStruct;
 	@Mock
 	private AccountJDBC jdbc;
-	@Spy
-	private TransactionOperations txOps = TransactionOperations.withoutTransaction();
+//	@Spy
+//	private TransactionOperations txOps = TransactionOperations.withoutTransaction();
 	@InjectMocks
 	private AccountService service;
 	@Mock
@@ -84,7 +85,7 @@ public class AccountServiceTest {
 	void prepare() {
 		
 		MockitoAnnotations.openMocks(this);
-		service = new AccountService(tokenConfig, billClient, mapStruct, jdbc, txOps);
+		service = new AccountService(tokenConfig, billClient, mapStruct, jdbc);
 		ReflectionTestUtils.setField(service, "self", self);
 //		ReflectionTestUtils.setField(service, "secretFile", "src/test/resources/token_secret.txt");
 		
@@ -215,7 +216,13 @@ public class AccountServiceTest {
 		assertThatThrownBy(() -> service.getAccount(anyString())).isInstanceOf(ResponseStatusException.class);
 		assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.getAccount(anyString()));
 		
-		verify(jdbc, times(3)).findByPhone(anyString());
+		when(jdbc.findById(anyInt())).thenReturn(null);
+		
+		assertThrows(ResponseStatusException.class, () -> service.getAccount(anyString()));
+		assertThatThrownBy(() -> service.getAccount(anyString())).isInstanceOf(ResponseStatusException.class);
+		assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.getAccount(anyString()));
+		
+		verify(jdbc, times(6)).findByPhone(anyString());
 	}
 	
 	@Test
@@ -239,45 +246,28 @@ public class AccountServiceTest {
 	void can_change_password() {
 
 		when(self.getAccount(anyString())).thenReturn(account);
-//		when(jdbc.findByPhone(anyString())).thenReturn(account);
-//		when(jdbc.save(account)).thenReturn(account);
-		when(self.update(any(Account.class))).thenReturn(account);
+		when(self.update(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
 		
 		service.changePassword(anyString(), "terminator");
-		assertThat(account.getPassword()).isEqualTo("terminator");
+//		assertThat(account.getPassword()).isEqualTo("terminator");
 		
 		verify(self).getAccount(anyString());
-//		verify(jdbc).findByPhone(anyString());
-//		verify(jdbc).save(account);
-		verify(self).update(any(Account.class));
+		verify(self).update(argThat(updated -> updated != account && "terminator".equals(updated.getPassword())));
 	}
-/*	
+	
 	@Test
 	void can_add_bill() {
 		
 		BillDTO bill = new BillDTO();
-//        UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString("http://BILL/bills")
-//    	        .queryParam("currency", "SEA")
-//    	        .queryParam("owner", account.getId());
 
-		when(self.getAccount(anyString())).thenReturn(account);
-//		when(jdbc.findByPhone(anyString())).thenReturn(account);
+		when(jdbc.findById(anyInt())).thenReturn(Optional.of(account));
 		when(self.update(any(Account.class))).thenReturn(account);
-//		when(jdbc.save(any(Account.class))).thenReturn(account);
-//		when(restTemplate.postForObject(uriBuilder.toUriString(), null, BillDTO.class))
-//			.thenReturn(bill);
-		when(billClient.create(anyString(), anyInt())).thenReturn(bill);
 		
-		assertThat(service.addBill(anyString(), "SEA")).isExactlyInstanceOf(BillDTO.class);
-//		verify(jdbc).findByPhone(anyString());
+		service.onBillCreated(anyInt(), 1);
+		assertThat(account.getBills().size()).isEqualTo(1);
+		
+		verify(jdbc).findById(anyInt());
 		verify(self).update(any(Account.class));
-//		verify(jdbc).save(any(Account.class));
-//		verify(restTemplate).postForObject(uriBuilder.toUriString(), null, BillDTO.class);
-		verify(billClient).create(anyString(), anyInt());
-		verify(self).getAccount(anyString());
-		
-		verify(txOps).execute(any());
-		verify(txOps).executeWithoutResult(any());
 	}
 	
 	@Test
@@ -286,24 +276,16 @@ public class AccountServiceTest {
 		Set<Integer> bills = IntStream.range(1,5).collect(HashSet::new, Set::add, Set::addAll);
 		account.setBills(bills);
 
-		when(self.getAccount(anyString())).thenReturn(account);
-//		when(jdbc.findByPhone(anyString())).thenReturn(account);
+		when(jdbc.findById(anyInt())).thenReturn(Optional.of(account));
 		when(self.update(any(Account.class))).thenReturn(account);
-		doNothing().when(billClient).delete(anyInt());
 		
-		service.deleteBill(anyString(), 1);
+		service.onBillDeleted(anyInt(), 1);
 		assertThat(account.getBills().size()).isEqualTo(3);
 
-		verify(self).getAccount(anyString());
-//		verify(jdbc).findByPhone(anyString());
+		verify(jdbc).findById(anyInt());
 		verify(self).update(any(Account.class));
-		verify(billClient).delete(anyInt());
-		
-		verify(txOps).execute(any());
-		verify(txOps).executeWithoutResult(any());
 	}
-*/	
+	
 	@AfterEach
 	void clear() {service = null; account = null;}
-	
 }

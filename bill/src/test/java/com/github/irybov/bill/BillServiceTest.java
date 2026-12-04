@@ -68,6 +68,8 @@ import com.github.irybov.shared.AccountRequest;
 import com.github.irybov.shared.AccountResponse;
 import com.github.irybov.shared.AccountServiceGrpc;
 import com.github.irybov.shared.BillDTO;
+import com.github.irybov.shared.BillSyncRequest;
+import com.google.protobuf.Empty;
 
 import io.grpc.Status;
 
@@ -115,20 +117,24 @@ public class BillServiceTest {
 	@Test
 	void can_create() {
 	    String phone = "0000000000";
-	    int ownerId = 1;
+	    int ownerId = bill.getOwner();
 	    BillDTO expectedDto = new BillDTO();
+	    expectedDto.setId(0);
 
 	    when(accountClient.getAccountInfo(AccountRequest.newBuilder().setPhone(phone).build()))
 	            .thenReturn(AccountResponse.newBuilder().setId(ownerId).build());
+	    when(accountClient.onBillCreated(any())).thenReturn(Empty.getDefaultInstance());
 	    when(self.saveNewBill(bill.getCurrency(), ownerId)).thenReturn(expectedDto);
 
 	    assertThat(service.create(bill.getCurrency(), phone))
 	            .isSameAs(expectedDto);
 
 	    verify(accountClient).getAccountInfo(AccountRequest.newBuilder().setPhone(phone).build());
+	    verify(accountClient).onBillCreated(
+	            BillSyncRequest.newBuilder().setOwner(ownerId).setBillId(ownerId).build()
+	    );
 	    verify(self).saveNewBill(bill.getCurrency(), ownerId);
 	}
-
 	@Test
 	void can_save_new_bill() {
 	    int ownerId = bill.getOwner();
@@ -328,11 +334,11 @@ public class BillServiceTest {
 		// verify(channel, times(2)).send(any(Message.class));
 		
 //		verify(jdbc, times(3)).findById(anyInt());
-		verify(self, times(3)).getList(anyInt());
+		verify(self, times(2)).getList(anyInt());
 		verify(self, times(3)).getOne(anyInt());
 		verify(self, times(3)).updateCachedBill(any(Bill.class));
 		verify(self, times(3)).updateCachedDTO(any(BillDTO.class));
-		verify(self, times(3)).updateCachedList(anyInt(), any(Set.class));
+		verify(self, times(2)).updateCachedList(anyInt(), any(Set.class));
 		
 	    if (TransactionSynchronizationManager.isSynchronizationActive()) {
 	    	TransactionSynchronizationManager.clearSynchronization();
@@ -353,14 +359,25 @@ public class BillServiceTest {
 		when(self.getBill(anyInt())).thenReturn(bill);
 		when(self.getOne(anyInt())).thenReturn(dto);
 		
-		service.delete(anyInt());
-		assertEquals(dtos.isEmpty(), true);
+		int owner = service.deleteBill(1);
+		assertEquals(bill.getOwner(), owner);
 		
 		verify(self).getBill(anyInt());
 		verify(self).getOne(anyInt());
 		verify(self).getList(anyInt());
 		verify(self).deleteCachedList(anyInt());
-//		verify(self).updateCachedList(anyInt(), any(Set.class));
+	}
+	@Test
+	void can_notify_on_delete() {
+		when(self.deleteBill(1)).thenReturn(0);
+		when(accountClient.onBillDeleted(any())).thenReturn(Empty.getDefaultInstance());
+
+		service.delete(1);
+
+		verify(self).deleteBill(1);
+		verify(accountClient).onBillDeleted(
+				BillSyncRequest.newBuilder().setOwner(0).setBillId(1).build()
+		);
 	}
 	
     @AfterEach

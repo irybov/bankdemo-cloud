@@ -12,6 +12,7 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.Bean;
+import org.springframework.resilience.annotation.EnableResilientMethods;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 //import org.springframework.validation.beanvalidation.OptionalValidatorFactoryBean;
@@ -19,6 +20,11 @@ import org.springframework.web.client.RestTemplate;
 
 import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
+import com.hazelcast.config.EvictionConfig;
+import com.hazelcast.config.EvictionPolicy;
+import com.hazelcast.config.InMemoryFormat;
+import com.hazelcast.config.MaxSizePolicy;
+import com.hazelcast.config.NearCacheConfig;
 import com.hazelcast.core.HazelcastInstance;
 //import com.hazelcast.spring.boot.HazelcastBoot4ObjectExtractionAutoConfiguration;
 import com.hazelcast.spring.cache.HazelcastCacheManager;
@@ -27,6 +33,7 @@ import com.hazelcast.spring.cache.HazelcastCacheManager;
 //@SpringBootApplication(exclude = HazelcastBoot4ObjectExtractionAutoConfiguration.class)
 @EnableDiscoveryClient
 @EnableFeignClients
+@EnableResilientMethods(order = -1)
 @EnableCaching(order = 0)
 @EnableTransactionManagement(order = 1)
 public class App 
@@ -58,6 +65,17 @@ public class App
         ClientConfig config = new ClientConfig();
         config.setClusterName(cluster);
         config.getNetworkConfig().addAddress(addresses);
+        
+        NearCacheConfig nearCacheConfig = new NearCacheConfig("accounts") // Must match @Cacheable name (supports wildcards like "ref-*")
+                .setInMemoryFormat(InMemoryFormat.OBJECT) // Avoids deserialization on every local read
+                .setInvalidateOnChange(true) // Auto-evicts local entry when cluster map updates
+                .setTimeToLiveSeconds(0) // Max age in local Near Cache (0 = unlimited)
+                .setMaxIdleSeconds(0) // Evict if unread for 60s
+                .setEvictionConfig(new EvictionConfig()
+	                .setEvictionPolicy(EvictionPolicy.LFU)
+	                .setMaxSizePolicy(MaxSizePolicy.ENTRY_COUNT)
+	                .setSize(50));
+        config.addNearCacheConfig(nearCacheConfig);
         return config;
     }
 

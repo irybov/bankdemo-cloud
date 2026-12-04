@@ -2,19 +2,24 @@ syntax = "proto3";
 
 package com.github.irybov.shared;
 
+import "google/protobuf/empty.proto";
+
 option java_multiple_files = true;
 option java_package = "com.github.irybov.shared";
 option java_outer_classname = "AccountProto";
 
-// 1. Service definition (the RPC endpoints)
 service AccountService {
   rpc GetAccountInfo (AccountRequest) returns (AccountResponse);
+  rpc OnBillCreated (BillSyncRequest) returns (google.protobuf.Empty);
+  rpc OnBillDeleted (BillSyncRequest) returns (google.protobuf.Empty);
 }
-// 2. Request contract (sent by BillService)
 message AccountRequest {
   string phone = 1;
 }
-// 3. Response contract (returned by AccountService)
 message AccountResponse {
   int32 id = 1;
+}
+message BillSyncRequest {
+  int32 owner = 1;
+  int32 bill_id = 2; // change to int64 if Bill.id is long
 }

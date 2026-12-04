@@ -30,9 +30,9 @@ public class BillCacheSyncListener implements
 	
 	@PostConstruct
 	public void register() {
-	IMap<Integer, Bill> billsMap = hazelcast.getMap(BILLS);
-		// true = include the Bill value in the event
-		billsMap.addEntryListener(this, true);
+		IMap<Integer, Bill> billsMap = hazelcast.getMap(BILLS);
+			// true = include the Bill value in the event
+			billsMap.addEntryListener(this, true);
 	}
 	
 	@Override

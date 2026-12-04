@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
@@ -31,16 +30,18 @@ import org.springframework.web.server.ResponseStatusException;
 import com.github.irybov.shared.AccountRequest;
 import com.github.irybov.shared.AccountServiceGrpc;
 import com.github.irybov.shared.BillDTO;
+import com.github.irybov.shared.BillSyncRequest;
 
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 // @EnableBinding(Source.class)
 @Service
 @Transactional
 @RequiredArgsConstructor
-//@CacheConfig(cacheNames = "bills")
 public class BillService {
 	
 	private final BillMapper mapStruct;
@@ -49,7 +50,6 @@ public class BillService {
 	// private final Source source;
 	private final StreamBridge streamBridge;
 	
-//	private final ObjectProvider<BillService> self;
 	@Lazy
 	private final BillService self;
 	private final AccountServiceGrpc.AccountServiceBlockingStub accountClient;
@@ -62,8 +62,14 @@ public class BillService {
 	public BillDTO create(String currency, String phone) {
 	    // 1. Network gRPC call happens OUTSIDE any DB transaction
 	    int owner = fetchAccountIdByPhone(phone);
-	    // 2. DB save + cache updates happen inside a short, atomic transaction
-	    return self.saveNewBill(currency, owner);
+	    
+	    // 2. DB save + Service B cache updates commit inside this short transaction
+	    BillDTO dto = self.saveNewBill(currency, owner);
+	    
+	    // 3. Push committed change to Service A via gRPC (outside transaction)
+	    notifyBillCreated(owner, dto.getId()); // or dto.id() if record
+	    
+	    return dto;
 	}
 	@Transactional
 	@CachePut(cacheNames = DTOS, key = "#result.id")
@@ -88,7 +94,8 @@ public class BillService {
 	                .setPhone(phone)
 	                .build();
 	        return accountClient.getAccountInfo(request).getId();
-	    } catch (StatusRuntimeException ex) {
+	    }
+	    catch (StatusRuntimeException ex) {
 	        if (ex.getStatus().getCode() == Status.Code.NOT_FOUND) {
 	            throw new ResponseStatusException(
 	                HttpStatus.NOT_FOUND,
@@ -102,16 +109,31 @@ public class BillService {
 	        );
 	    }
 	}
-	
-	@Transactional(readOnly = true, noRollbackFor = Exception.class)
+	private void notifyBillCreated(int owner, int billId) {
+	    try {
+	        BillSyncRequest request = BillSyncRequest.newBuilder()
+	                .setOwner(owner)
+	                .setBillId(billId)
+	                .build();
+	        accountClient
+//	        		.withDeadlineAfter(5, TimeUnit.SECONDS)
+	                .onBillCreated(request);
+	    }
+	    catch (StatusRuntimeException ex) {
+//	        Log & decide: either fail/compensate, or rely on retry / TTL reconciliation
+	        log.error("Failed to push billCreated(owner={}, billId={}) to AccountService: {}",
+	                owner, billId, ex.getStatus(), ex);
+	    }
+	}
+
 //	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, noRollbackFor = Exception.class)
 //	@Cacheable(cacheNames = DTOS, key = "#id", sync = true)
 	@Cacheable(cacheNames = DTOS, key = "#id")
 	public BillDTO getOne(int id) {return mapStruct.toDTO(self.getBill(id));}
 	
 	@Transactional(readOnly = true, noRollbackFor = Exception.class)
 	@Cacheable(cacheNames = SETS, key = "#owner", sync = true)
-//	public List<BillDTO> getList(int owner) {return mapStruct.toList(jdbc.findByOwner(owner));}
 	public Set<BillDTO> getList(int owner) {return mapStruct.toSet(jdbc.findByOwner(owner));}
 	
 	public boolean changeStatus(int id) {
@@ -199,30 +221,46 @@ public class BillService {
 	    });
 	}
 	
+	@Transactional(propagation = Propagation.NEVER)
+	public void delete(int id) {
+		int owner = self.deleteBill(id);
+		notifyBillDeleted(owner, id);
+	}
+	@Transactional
 	@Caching(evict = {
 			@CacheEvict(cacheNames = DTOS, key = "#id"), 
 			@CacheEvict(cacheNames = BILLS, key = "#id")
 			})
-	public void delete(int id) {
+	public int deleteBill(int id) {
 		
 		Bill bill = self.getBill(id);
 		BillDTO dto = self.getOne(id);
 		int owner = bill.getOwner();
-		Set<BillDTO> list = self.getList(owner);
+		Set<BillDTO> list = new HashSet<>(self.getList(owner));
 		list.remove(dto);
 		if(list.isEmpty()) self.deleteCachedList(owner);
 		else self.updateCachedList(owner, list);
 		jdbc.deleteById(id);
+		return owner;
+	}
+	private void notifyBillDeleted(int owner, int billId) {
+	    try {
+	        BillSyncRequest request = BillSyncRequest.newBuilder()
+	                .setOwner(owner)
+	                .setBillId(billId)
+	                .build();
+	        accountClient.onBillDeleted(request);
+	    }
+	    catch (StatusRuntimeException ex) {
+	        log.error("Failed to push billDeleted(owner={}, billId={}) to AccountService: {}",
+	                owner, billId, ex.getStatus(), ex);
+	    }
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	@CachePut(cacheNames = DTOS, key = "#result.id", unless = "#result == null")
 	public BillDTO updateCachedDTO(BillDTO dto) {return dto;}
-/*
-	@Transactional(propagation = Propagation.SUPPORTS)
-	@Cacheable(cacheNames = LISTS, key = "#owner", unless = "#result.isEmpty()")
-	public Set<BillDTO> getCachedList(int owner) {return new LinkedHashSet<>();}
-*/
+	
 	@Transactional(propagation = Propagation.MANDATORY)
 	@CachePut(cacheNames = SETS, key = "#owner", unless = "#result == null")
 	public Set<BillDTO> updateCachedList(int owner, Set<BillDTO> list) {return list;}
@@ -232,12 +270,11 @@ public class BillService {
 	@CacheEvict(cacheNames = SETS, key = "#owner")
 	public void deleteCachedList(int owner) {}
 	
-	@Transactional(readOnly = true, noRollbackFor = Exception.class, propagation = Propagation.MANDATORY)
 //	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@Transactional(readOnly = true, noRollbackFor = Exception.class, propagation = Propagation.MANDATORY)
 //	@Cacheable(cacheNames = BILLS, key = "#id", sync = true)
 	@Cacheable(cacheNames = BILLS, key = "#id")
 	public Bill getBill(int id) {
-//		return jdbc.findById(id).get();
 	    return jdbc.findById(id).orElseThrow(
 	            () -> new EmptyResultDataAccessException("Bill not found with id: " + id, 1)
 	        );

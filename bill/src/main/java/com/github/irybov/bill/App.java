@@ -1,5 +1,7 @@
 package com.github.irybov.bill;
 
+import java.time.Duration;
+
 // import org.infinispan.client.hotrod.RemoteCacheManager;
 // import org.infinispan.client.hotrod.configuration.ConfigurationBuilder;
 // import org.infinispan.spring.remote.provider.SpringRemoteCacheManager;
@@ -12,7 +14,9 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.context.annotation.Bean;
+import org.springframework.grpc.client.GlobalClientInterceptor;
 import org.springframework.grpc.client.ImportGrpcClients;
+import org.springframework.grpc.client.interceptor.DefaultDeadlineSetupClientInterceptor;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import com.github.irybov.shared.AccountServiceGrpc;
@@ -22,6 +26,8 @@ import com.hazelcast.core.HazelcastInstance;
 //import com.hazelcast.spring.ExposeHazelcastObjects;
 //import com.hazelcast.spring.boot.HazelcastBoot4ObjectExtractionAutoConfiguration;
 import com.hazelcast.spring.cache.HazelcastCacheManager;
+
+import io.grpc.ClientInterceptor;
 
 // @SpringBootApplication(exclude = {CacheMetricsAutoConfiguration.class})
 @SpringBootApplication
@@ -43,7 +49,13 @@ public class App
     {
     	SpringApplication.run(App.class, args);
     }
-
+/*    
+    @Bean
+    @GlobalClientInterceptor
+    public ClientInterceptor defaultDeadlineInterceptor() {
+        return new DefaultDeadlineSetupClientInterceptor(Duration.ofSeconds(5));
+    }
+*/
     @Bean
     public ClientConfig clientConfig(@Value("${hazelcast.cluster.name}") String cluster, 
     								 @Value("${hazelcast.server.addresses}") String[] addresses) {

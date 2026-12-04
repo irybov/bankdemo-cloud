@@ -29,8 +29,7 @@ public interface AccountMapper {
 	Account toDB(Registration registration);
 	@AfterMapping
 	default void initialize(@MappingTarget Account account) {
-		account.setCreatedAt(Timestamp.valueOf(OffsetDateTime.now()
-			.atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime()));
+//		account.setCreatedAt(Timestamp.valueOf(OffsetDateTime.now().atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime()));
 //		account.setActive(true);
 		account.setRoles(Collections.singleton(Role.CLIENT.getName()));
 	}

@@ -8,6 +8,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.github.irybov.shared.AccountRequest;
 import com.github.irybov.shared.AccountResponse;
 import com.github.irybov.shared.AccountServiceGrpc;
+import com.github.irybov.shared.BillSyncRequest;
+import com.google.protobuf.Empty;
 
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
@@ -53,6 +55,19 @@ public class AccountGrpcService extends AccountServiceGrpc.AccountServiceImplBas
                     .asRuntimeException()
             );
         }
+    }
+    
+    @Override
+    public void onBillCreated(BillSyncRequest request, StreamObserver<Empty> responseObserver) {
+        accountService.onBillCreated(request.getOwner(), request.getBillId());
+        responseObserver.onNext(Empty.getDefaultInstance());
+        responseObserver.onCompleted();
+    }
+    @Override
+    public void onBillDeleted(BillSyncRequest request, StreamObserver<Empty> responseObserver) {
+        accountService.onBillDeleted(request.getOwner(), request.getBillId());
+        responseObserver.onNext(Empty.getDefaultInstance());
+        responseObserver.onCompleted();
     }
     
 }
