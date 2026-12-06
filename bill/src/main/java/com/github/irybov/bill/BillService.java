@@ -49,7 +49,6 @@ public class BillService {
 	private final JdbcTemplate template;
 	// private final Source source;
 	private final StreamBridge streamBridge;
-	
 	@Lazy
 	private final BillService self;
 	private final AccountServiceGrpc.AccountServiceBlockingStub accountClient;

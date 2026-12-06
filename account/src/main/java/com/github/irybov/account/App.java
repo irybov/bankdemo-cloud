@@ -12,6 +12,7 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.Bean;
+import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.resilience.annotation.EnableResilientMethods;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
@@ -36,6 +37,7 @@ import com.hazelcast.spring.cache.HazelcastCacheManager;
 @EnableResilientMethods(order = -1)
 @EnableCaching(order = 0)
 @EnableTransactionManagement(order = 1)
+@EnableJdbcAuditing
 public class App 
 {
     public static void main( String[] args )

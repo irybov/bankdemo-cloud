@@ -9,7 +9,7 @@ import java.util.Set;
 import javax.crypto.SecretKey;
 
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.Lazy;
@@ -41,11 +41,11 @@ public class AccountService {
     private final BillClient billClient;
 	private final AccountMapper mapStruct;
 	private final AccountJDBC jdbc;
-	
 	@Lazy
-	@Autowired
-	private AccountService self;
+	private final AccountService self;
+	
 	private static final String ACCOUNTS = "accounts";
+	private static final String KITS = "kits";
 /*	
 	@PostConstruct
 	void init() {
@@ -77,6 +77,7 @@ public class AccountService {
 		String[] login = header.split(":");
 		Account account = self.getAccount(login[0]);
 		if(account.getPassword().equals(login[1])) {
+			if(!account.isActive()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account has been disabled");
 //			SecretKey key = new SecretKeySpec(env.getProperty("token.secret").getBytes(), 
 //			SecretKey key = new SecretKeySpec(secret.getBytes(), SignatureAlgorithm.HS256.getJcaName());
 			SecretKey key = Keys.hmacShaKeyFor(tokenConfig.getSecret().getBytes());
@@ -108,12 +109,15 @@ public class AccountService {
 		return dto;
 	}
 
-    @Cacheable(cacheNames = "kits", key = "#owner", unless = "#result.unavailable")
+    @Cacheable(cacheNames = KITS, key = "#owner", unless = "#result.unavailable")
     public BillsResult getList(int owner) {return self.fetchList(owner);}
     @CircuitBreaker(name = "bill", fallbackMethod = "emptyList")
     public BillsResult fetchList(int owner) {return BillsResult.success(billClient.getList(owner));}
     private BillsResult emptyList(int owner, Throwable exception) {return BillsResult.fallback();}
 //        if (exception instanceof ResponseStatusException ex && ex.getStatusCode().is4xxClientError()) throw ex;
+    @Transactional(propagation = Propagation.MANDATORY)
+    @CacheEvict(cacheNames = KITS, key = "#owner")
+    public void refreshList(int owner) {}
 	
 	@Transactional(readOnly = true, noRollbackFor = Exception.class)
 	public List<AccountDTO> getAll() {return mapStruct.toList(Streamable.of(jdbc.findAll()).toList());}
@@ -157,6 +161,7 @@ public class AccountService {
 	    Set<Integer> bills = (account.getBills() != null) ? new HashSet<>(account.getBills()) : new HashSet<>();
 	    if (bills.add(billId)) {
 	        account.setBills(bills);
+	        self.refreshList(owner);
 	        self.update(account);
 	    }
 	}
@@ -178,6 +183,7 @@ public class AccountService {
 	        Set<Integer> bills = new HashSet<>(account.getBills());
 	        bills.remove(billId);
 	        account.setBills(bills);
+	        self.refreshList(owner);
 	        self.update(account);
 	    }
 	}

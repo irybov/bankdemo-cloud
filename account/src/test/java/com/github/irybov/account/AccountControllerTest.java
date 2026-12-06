@@ -184,7 +184,23 @@ public class AccountControllerTest {
 		.andExpect(header().string("Error-Message", "Wrong password provided"))
 		.andExpect(status().isUnauthorized())
 		.andExpect(content().string(""));
-//		.andExpect(content().string("Wrong password provided"));
+		
+		verify(service).generateToken(anyString());
+	}
+	
+	@Test
+	void request_disabled() throws Exception {
+		
+		when(service.generateToken(anyString()))
+		.thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Account has been disabled"));
+		
+		mockMVC.perform(head("/accounts")
+		.header("Login", "0000000000:superadmin"))
+		.andExpect(result -> assertThat
+				(result.getResolvedException() instanceof ResponseStatusException).isTrue())
+		.andExpect(header().string("Error-Message", "Account has been disabled"))
+		.andExpect(status().isForbidden())
+		.andExpect(content().string(""));
 		
 		verify(service).generateToken(anyString());
 	}

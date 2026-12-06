@@ -30,6 +30,7 @@ public class Account implements Serializable {
 	@Column("id")
 	private Integer id;
 	@Version
+	@Column("version")
 	private Long version;
 	@CreatedDate
 	@Column("created_at")

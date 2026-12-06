@@ -35,11 +35,12 @@ public class Bill implements Serializable {
 	@Column("id")
 	private Integer id;
 	@Version
+	@Column("version")
 	private Long version;
-	@CreatedDate
+//	@CreatedDate
 	@Column("created_at")
 	private Timestamp createdAt;
-	@LastModifiedDate
+//	@LastModifiedDate
 	@Column("updated_at")
 	private Timestamp updatedAt;
 	@Column("is_active")
@@ -55,8 +56,7 @@ public class Bill implements Serializable {
 	private Integer owner;
 	
 	void create() {
-		this.createdAt = Timestamp.valueOf(OffsetDateTime.now()
-		   .atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime());
+		this.createdAt = Timestamp.valueOf(OffsetDateTime.now().atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime());
 		this.balance = BigDecimal.valueOf(0.00).setScale(2);
 		this.isActive = true;
 	}

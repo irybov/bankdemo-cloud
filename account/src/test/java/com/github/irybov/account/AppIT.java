@@ -72,11 +72,13 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.testcontainers.containers.GenericContainer;
@@ -405,6 +407,39 @@ public class AppIT {
 	}
 	
 	@Test
+	void request_disabled(@Autowired AccountService accountService) {
+        // 1. Modify data via accountService.update() inside the active @Transactional test context
+        Account account = jdbc.findByPhone("3333333333");
+        account.setActive(false);
+        accountService.update(account);
+
+        // 2. Commit and close the test transaction:
+        //    - Persists isActive=false to DB
+        //    - Triggers TransactionAwareCacheManagerProxy afterCommit to update @CachePut(ACCOUNTS)
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        try {
+            webTestClient.head()
+                .uri("/accounts")
+                .header("Login", "3333333333:gingerchick")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectHeader().valueEquals("Error-Message", "Account has been disabled")
+                .expectBody().isEmpty();
+        }
+        finally {
+            // 3. Start a new transaction to restore both DB and cache state for other tests
+            TestTransaction.start();
+            account = jdbc.findByPhone("3333333333");
+            account.setActive(true);
+            accountService.update(account);
+            TestTransaction.flagForCommit();
+            TestTransaction.end();
+        }
+	}
+	
+	@Test
 	void can_get_one() throws JsonProcessingException, URISyntaxException {
 		
 		final int size = new Random().nextInt(Byte.MAX_VALUE + 1);
@@ -454,7 +489,7 @@ public class AppIT {
 //	    assertThat(response.getId(), is(2));
 //	    assertThat(response.getCreatedAt(), notNullValue(Timestamp.class));
 		assertThat(response, notNullValue(AccountDTO.class));
-	    assertThat(response.getUpdatedAt(), nullValue());
+	    assertThat(response.getUpdatedAt(), notNullValue(Timestamp.class));
 	    assertThat(response.getBirthday(), notNullValue(LocalDate.class));
 	    assertThat(response.getName(), is("Kae"));
 	    assertThat(response.getSurname(), is("Yukawa"));

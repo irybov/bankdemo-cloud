@@ -7,6 +7,7 @@ import java.util.Set;
 import com.github.irybov.shared.BillDTO;
 
 public record BillsResult(Set<BillDTO> bills, boolean unavailable) implements Serializable {
+	
     public static BillsResult success(Set<BillDTO> bills) {
         return new BillsResult(bills, false);
     }

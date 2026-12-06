@@ -85,8 +85,8 @@ public class AccountServiceTest {
 	void prepare() {
 		
 		MockitoAnnotations.openMocks(this);
-		service = new AccountService(tokenConfig, billClient, mapStruct, jdbc);
-		ReflectionTestUtils.setField(service, "self", self);
+		service = new AccountService(tokenConfig, billClient, mapStruct, jdbc, self);
+//		ReflectionTestUtils.setField(service, "self", self);
 //		ReflectionTestUtils.setField(service, "secretFile", "src/test/resources/token_secret.txt");
 		
 		account = new Account();
@@ -141,8 +141,7 @@ public class AccountServiceTest {
 //		when(jdbc.findByPhone(anyString())).thenReturn(account);
 		when(self.getAccount(anyString())).thenReturn(account);
 		
-		assertThat(service.generateToken("0000000000:superadmin"))
-			.isExactlyInstanceOf(String.class);
+		assertThat(service.generateToken("0000000000:superadmin")).isExactlyInstanceOf(String.class);
 		
 //		verify(jdbc).findByPhone(anyString());
 		verify(self).getAccount(anyString());
@@ -166,6 +165,17 @@ public class AccountServiceTest {
 		
 //		verify(jdbc, times(3)).findByPhone(anyString());
 		verify(self, times(3)).getAccount(anyString());
+	}
+	
+	@Test
+	void request_disabled() {
+		
+		account.setActive(false);
+		when(self.getAccount(anyString())).thenReturn(account);
+		
+		assertThrows(ResponseStatusException.class, () -> service.generateToken("0000000000:superadmin"));
+		
+		verify(self).getAccount(anyString());
 	}
 
 	@Test
