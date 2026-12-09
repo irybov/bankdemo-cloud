@@ -19,6 +19,12 @@ http://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/
         <artifactId>shared</artifactId>
         <version>${project.parent.version}</version>
         <scope>compile</scope>
+        <exclusions>
+            <exclusion>
+                <groupId>io.grpc</groupId>
+                <artifactId>*</artifactId>
+            </exclusion>
+        </exclusions>
     </dependency>
 <!--     <dependency>
       <groupId>org.springframework.boot</groupId>

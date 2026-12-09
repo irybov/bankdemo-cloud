@@ -11,10 +11,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-import feign.Response;
-import feign.codec.ErrorDecoder;
-import feign.codec.ErrorDecoder.Default;
-
+//import feign.Response;
+//import feign.codec.ErrorDecoder;
+//import feign.codec.ErrorDecoder.Default;
+/*
 @Component
 public class FeignExceptionHandler implements ErrorDecoder {
 	
@@ -46,7 +46,7 @@ public class FeignExceptionHandler implements ErrorDecoder {
         }
         catch (IOException e) {return "Failed to read error body: " + e.getMessage();}
     }
-/*
+
 	@Override
 	public Exception decode(String methodKey, Response response) {
 		return new ResponseStatusException(HttpStatus.valueOf(response.status()), readMessage(response));
@@ -60,5 +60,6 @@ public class FeignExceptionHandler implements ErrorDecoder {
         }
         catch (IOException e) {return e.getMessage();}
     }
-*/    
+    
 }
+*/
