@@ -1,5 +1,6 @@
 package com.github.irybov.operation;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -18,6 +19,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.SortDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.annotation.Validated;
@@ -103,6 +105,7 @@ public class OperationController {
 	@ResponseStatus(code = HttpStatus.NOT_FOUND)
 	@ExceptionHandler
 	protected void handleException(NoSuchElementException e){}
+	
     @ExceptionHandler(MethodArgumentNotValidException.class)
     protected ResponseEntity<List<String>> handleMethodArgumentsException(MethodArgumentNotValidException e) {
 	    List<String> errors = new ArrayList<String>();
@@ -110,6 +113,17 @@ public class OperationController {
 	        errors.add(error.getDefaultMessage());
 	    }
         return ResponseEntity.badRequest().body(errors);
+    }
+    
+    @ExceptionHandler(InvalidSortFieldException.class)
+    public ProblemDetail handleInvalidSortField(InvalidSortFieldException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage()
+        );
+        problem.setTitle("Invalid Request Parameter");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
     }
 	
 }

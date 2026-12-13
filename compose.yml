@@ -320,28 +320,6 @@ services:
     networks:
       - common-net
 
-  notification:
-    image: ${IMAGE_PREFIX}/notification:${APP_VERSION}
-    expose:
-      - "8080"
-    depends_on:
-      config:
-        condition: service_healthy
-      admin:
-        condition: service_healthy
-      eureka:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      zipkin:
-        condition: service_healthy
-    environment:
-      GATEWAY_URL: "http://gateway:8080"
-    env_file:
-      - .env
-    networks:
-      - common-net
-
   notification-quarkus:
     image: ${IMAGE_PREFIX}/notification-quarkus:${APP_VERSION}
     expose:
@@ -359,6 +337,7 @@ services:
         condition: service_healthy
     environment:
       GATEWAY_URL: "http://gateway:8080"
+      QUARKUS_SPRING_CLOUD_CONFIG_URL: "http://config:8888"
     env_file:
       - .env
     networks:

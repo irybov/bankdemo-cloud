@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -257,6 +258,23 @@ class OperationControllerTest {
 		
 		verify(service).getPage(anyInt(), anyString(), anyDouble(), anyDouble(),
 				any(OffsetDateTime.class), any(OffsetDateTime.class), any(Pageable.class));
+	}
+	
+	@Test
+	void get_page_with_invalid_sort_field_returns_400() throws Exception {
+		when(service.getPage(anyInt(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
+				.thenThrow(new InvalidSortFieldException("password"));
+
+		mockMVC.perform(get("/operations/{id}/page", "0")
+						.param("sort", "password,asc"))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.title").value("Invalid Request Parameter"))
+				.andExpect(jsonPath("$.detail").value("Unsupported sort field: password"))
+				.andExpect(jsonPath("$.timestamp").exists());
+
+		verify(service).getPage(anyInt(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
 	}
 
     @AfterAll

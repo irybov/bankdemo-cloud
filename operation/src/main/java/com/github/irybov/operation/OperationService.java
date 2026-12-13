@@ -3,6 +3,9 @@ package com.github.irybov.operation;
 import java.sql.Timestamp;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -28,6 +31,7 @@ import com.querydsl.core.types.Order;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.Projections;
+import com.querydsl.core.types.dsl.ComparableExpressionBase;
 import com.querydsl.core.types.dsl.PathBuilder;
 import com.querydsl.sql.SQLQueryFactory;
 
@@ -38,6 +42,15 @@ import tools.jackson.databind.ObjectMapper;
 //@Transactional(readOnly = true, noRollbackFor = Exception.class)
 @RequiredArgsConstructor
 public class OperationService {
+	
+	private static final Map<String, ComparableExpressionBase<?>> ALLOWED_SORT_FIELDS = Map.of(
+	        "id", QOperations.operations.id,
+	        "action", QOperations.operations.action,
+	        "amount", QOperations.operations.amount,
+	        "createdAt", QOperations.operations.createdAt,
+	        "sender", QOperations.operations.sender,
+	        "recipient", QOperations.operations.recipient
+	);
 
 //	private final BillClient billClient;
 //	private final RestTemplate restTemplate;
@@ -111,48 +124,55 @@ public class OperationService {
 	public Page<Operation> getPage(int id, String action, Double minval, Double maxval,
 			OffsetDateTime mindate, OffsetDateTime maxdate, Pageable pageable){
 		
-		Timestamp dawn = null;
-		if(mindate != null) dawn = Timestamp.valueOf(mindate.atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime());
-		Timestamp dusk = null;
-		if(maxdate != null) dusk = Timestamp.valueOf(maxdate.atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime());
-		
-		Predicate or = QPredicate.builder()
-				.add(id, QOperations.operations.sender::eq)
-				.add(id, QOperations.operations.recipient::eq)
-				.buildOr();
-		Predicate and = QPredicate.builder()
-				.add(action, QOperations.operations.action::like)
-//				.add(minval, maxval, QOperation.operation.amount::between)
-				.add(minval, QOperations.operations.amount::goe)
-				.add(maxval, QOperations.operations.amount::loe)
-//				.add(mindate, maxdate, QOperation.operation.createdAt::between)
-				.add(dawn, QOperations.operations.createdAt::goe)
-				.add(dusk, QOperations.operations.createdAt::loe)
-				.buildAnd();
-		Predicate where = ExpressionUtils.allOf(or, and);
-			
-		PathBuilder<Operation> entityPath = 
-				new PathBuilder<>(Operation.class, QOperations.operations.getMetadata());
-		List<OrderSpecifier<?>> list = new LinkedList<>();
-        for(Sort.Order order : pageable.getSort()) {
-            PathBuilder<Object> path = entityPath.get(order.getProperty());
-            list.add(new OrderSpecifier(Order.valueOf(order.getDirection().name()), path));
-        }
-        OrderSpecifier<?>[] array = list.toArray(new OrderSpecifier[list.size()]);
-		
-		List<Operation> operations = queryFactory
-				.select(Projections.constructor(Operation.class, QOperations.operations.all()))
-				.from(QOperations.operations)
-				.where(where)
-				.orderBy(array)
-				.limit(pageable.getPageSize())
-				.offset(pageable.getOffset())
-				.fetch();
-		Long total = queryFactory
-				.select(Projections.constructor(Operation.class, QOperations.operations.all()))
-				.from(QOperations.operations)
-				.where(where)
-				.fetchCount();
+	    Timestamp dawn = (mindate != null) 
+	            ? Timestamp.valueOf(mindate.atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime()) 
+	            : null;
+	    Timestamp dusk = (maxdate != null) 
+	            ? Timestamp.valueOf(maxdate.atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime()) 
+	            : null;
+
+	    Predicate or = QPredicate.builder()
+	            .add(id, QOperations.operations.sender::eq)
+	            .add(id, QOperations.operations.recipient::eq)
+	            .buildOr();
+	    Predicate and = QPredicate.builder()
+	            .add(action, QOperations.operations.action::like)
+	            .add(minval, QOperations.operations.amount::goe)
+	            .add(maxval, QOperations.operations.amount::loe)
+	            .add(dawn, QOperations.operations.createdAt::goe)
+	            .add(dusk, QOperations.operations.createdAt::loe)
+	            .buildAnd();
+	    Predicate where = ExpressionUtils.allOf(or, and);
+
+	    List<OrderSpecifier<?>> orders = new ArrayList<>();
+	    for (Sort.Order order : pageable.getSort()) {
+	        ComparableExpressionBase<?> path = ALLOWED_SORT_FIELDS.get(order.getProperty());
+	        if (path == null) {
+	            throw new InvalidSortFieldException("Unsupported sort field: " + order.getProperty());
+	        }
+	        orders.add(order.isAscending() ? path.asc() : path.desc());
+	    }
+
+	    if (orders.isEmpty()) {
+	        orders.add(QOperations.operations.createdAt.desc());
+	        orders.add(QOperations.operations.id.desc());
+	    }
+
+	    List<Operation> operations = queryFactory
+	            .select(Projections.constructor(Operation.class, QOperations.operations.all()))
+	            .from(QOperations.operations)
+	            .where(where)
+	            .orderBy(orders.toArray(new OrderSpecifier<?>[0]))
+	            .limit(pageable.getPageSize())
+	            .offset(pageable.getOffset())
+	            .fetch();
+
+	    Long totalCount = queryFactory
+	            .select(QOperations.operations.count())
+	            .from(QOperations.operations)
+	            .where(where)
+	            .fetchOne();
+	    long total = (totalCount != null) ? totalCount : 0L;
 /*		
 		List<String> orders = new ArrayList<>();
 		Sort sort = pageable.getSort();

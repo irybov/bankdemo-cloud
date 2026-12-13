@@ -377,6 +377,24 @@ class AppIT {
  */		
 	}
 	
+	@Test
+	void get_page_with_invalid_sort_returns_400() {
+		String url = "http://" + uri + ":" + port + "/operations/1/page";
+		UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString(url)
+				.queryParam("sort", "password,asc");
+
+		webTestClient.get()
+				.uri(uriBuilder.toUriString())
+				.exchange()
+				.expectStatus().isBadRequest()
+				.expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+				.expectBody()
+				.jsonPath("$.status").isEqualTo(400)
+				.jsonPath("$.title").isEqualTo("Invalid Request Parameter")
+				.jsonPath("$.detail").isEqualTo("Unsupported sort field: password")
+				.jsonPath("$.timestamp").exists();
+	}
+	
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	@Test
 	void shouldRelayOutboxRecordsViaWireMock() {

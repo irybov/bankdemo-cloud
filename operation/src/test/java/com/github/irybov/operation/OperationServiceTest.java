@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
@@ -49,6 +50,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionOperations;
@@ -57,23 +59,19 @@ import org.springframework.web.client.RestTemplate;
 import com.querydsl.core.types.Expression;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Predicate;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 
 import tools.jackson.databind.ObjectMapper;
 
 class OperationServiceTest {
 
-//	@Mock
-//	private BillClient billClient;
-//	private RestTemplate restTemplate;
 	@Spy
 	private ObjectMapper objectMapper;
 	@Spy
 	private OperationOutboxRepo repo;
 	@Mock
 	private OperationJDBC jdbc;
-//	@Mock
-//	private JdbcTemplate jdbcTemplate;
 	@Mock
 	private SQLQueryFactory queryFactory;
 	@Spy
@@ -94,7 +92,6 @@ class OperationServiceTest {
 	
 	@BeforeEach
 	void set_up() {
-//		txOps = TransactionOperations.withoutTransaction();
 		autoClosable = MockitoAnnotations.openMocks(this);
 		service = new OperationService(objectMapper, repo, jdbc, queryFactory, txOps);
 	}
@@ -102,30 +99,18 @@ class OperationServiceTest {
 	@Test
 	void can_save() {
 		
-//		doNothing().when(restTemplate).patchForObject(anyString(), any(Map.class), eq(Void.class));
-//	    	doAnswer(new Answer<Void>() {
-//				@Override
-//				public Void answer(InvocationOnMock invocation) {return null;}})
-//	    	.when(billClient).updateBalance(any(UUID.class), any(Map.class));
-//    	.when(restTemplate).patchForObject(anyString(), any(Map.class), eq(Void.class));		
-//			when(jdbc.save(any(Operation.class))).thenReturn(new Operation());
-		
 		service.save(new OperationDTO(new Random().nextDouble(), Action.EXTERNAL, "SEA",
 				new Random().nextInt(), new Random().nextInt(), "Demo"));
 		
 		verify(jdbc).save(any(Operation.class));
 		verify(repo).save(any(OperationOutbox.class));
-//			verify(billClient).updateBalance(any(UUID.class), any(Map.class));
-//		verify(restTemplate).patchForObject(anyString(), any(Map.class), eq(Void.class));
 		verify(txOps).executeWithoutResult(any());
 		verify(objectMapper).writeValueAsString(any(Map.class));
 	}
 
 	@Test
 	void can_build() {
-		
 		String currency = "SEA";
-//		when(builder.build()).thenReturn(operation);
 		
 		assertThat(service.construct(
 				new OperationDTO(new Random().nextDouble(), Action.DEPOSIT, currency,
@@ -188,49 +173,49 @@ class OperationServiceTest {
 		verify(jdbc).findBySenderOrRecipientOrderByIdDesc(id, id);
 	}
 	
-	@Disabled
 	@Test
+	@SuppressWarnings("unchecked")
 	void can_get_page() {
-		
-		final long size = new Random().nextInt(Byte.MAX_VALUE + 1);
-//		List<Operation> operations = Stream.generate(Operation::new)
-//				.limit(size)
-//				.collect(Collectors.toList());			
-//		Page<Operation> result = new PageImpl<Operation>(operations);
-		
-//		when(jdbcTemplate.query(anyString(), any(BeanPropertyRowMapper.class))).thenReturn(operations);
-//		when(jdbcTemplate.queryForObject(anyString(), eq(Long.class))).thenReturn(size);
-/*		
-		when(queryFactory
-				.select(any(Expression.class))
-				.from(any(QOperations.class))
-				.where(any(Predicate.class))
-				.orderBy(any(OrderSpecifier[].class))
-				.limit(anyInt())
-				.offset(anyLong())
-				.fetch())
-		.thenReturn(operations);
-		when(queryFactory
-				.select(any(Expression.class))
-				.from(any(QOperations.class))
-				.where(any(Predicate.class))
-				.fetchCount())
-		.thenReturn(size);
-*/
+		final int size = new Random().nextInt(Byte.MAX_VALUE + 1);
 		final int id = new Random().nextInt();
 		final double value = new Random().nextDouble();
 		OperationPage page = new OperationPage();
 		Pageable pageable = PageRequest.of(page.getPageNumber(), page.getPageSize(),
-				   page.getSortDirection(), page.getSortBy());
-		
+				page.getSortDirection(), page.getSortBy());
+
+		List<Operation> expectedOperations = Stream.generate(Operation::new)
+				.limit(size)
+				.collect(Collectors.toList());
+
+		SQLQuery<Operation> dataQuery = mock(SQLQuery.class, RETURNS_SELF);
+		SQLQuery<Long> countQuery = mock(SQLQuery.class, RETURNS_SELF);
+
+		when(queryFactory.select(any(Expression.class)))
+				.thenReturn(dataQuery)
+				.thenReturn(countQuery);
+		when(dataQuery.fetch()).thenReturn(expectedOperations);
+		when(countQuery.fetchOne()).thenReturn((long) size);
+
 		Page<Operation> dtos = service.getPage(id, "unknown", value, value,
-				OffsetDateTime.of(LocalDate.parse("1900-01-01"), LocalTime.MIN, ZoneOffset.UTC), 
+				OffsetDateTime.of(LocalDate.parse("1900-01-01"), LocalTime.MIN, ZoneOffset.UTC),
 				OffsetDateTime.now(), pageable);
-		
-		assertThat(dtos).hasSameClassAs(new PageImpl<Operation>(new ArrayList<Operation>()));
-		assertThat(dtos.getContent().size()).isEqualTo(size);
-//		verify(jdbcTemplate).query(anyString(), any(BeanPropertyRowMapper.class));
-//		verify(jdbcTemplate).queryForObject(anyString(), eq(Long.class));
+
+		assertThat(dtos).isInstanceOf(PageImpl.class);
+		assertThat(dtos.getContent().size()).isEqualTo(expectedOperations.size());
+		assertThat(dtos.getTotalElements()).isEqualTo(size);
+
+		verify(dataQuery).orderBy(any(OrderSpecifier[].class));
+		verify(dataQuery).limit(pageable.getPageSize());
+		verify(dataQuery).offset(pageable.getOffset());
+	}
+	
+	@Test
+	void get_page_with_invalid_sort_throws_exception() {
+		Pageable invalidPageable = PageRequest.of(0, 10, Sort.by("password"));
+
+		assertThatThrownBy(() -> service.getPage(1, null, null, null, null, null, invalidPageable))
+				.isInstanceOf(InvalidSortFieldException.class)
+				.hasMessage("Unsupported sort field: password");
 	}
 	
 	@AfterEach
