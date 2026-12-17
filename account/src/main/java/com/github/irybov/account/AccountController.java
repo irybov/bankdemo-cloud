@@ -13,7 +13,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.core.env.Environment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -124,11 +128,21 @@ public class AccountController {
 //		else {throw new SecurityException();}
 	}
 
-	@Operation(description = "Gets list of accounts")
-	@ApiResponse(responseCode = "200", 
-		content = @Content(array = @ArraySchema(schema = @Schema(implementation = AccountDTO.class))))
+//	@Operation(description = "Gets list of accounts")
+//	@ApiResponse(responseCode = "200", 
+//		content = @Content(array = @ArraySchema(schema = @Schema(implementation = AccountDTO.class))))
+//	public List<AccountDTO> getAll() {return service.getAll();}
+	@Operation(summary = "Search accounts with slice pagination")
+	@ApiResponse(responseCode = "200", description = "Successfully retrieved slice of accounts")
 	@GetMapping
-	public List<AccountDTO> getAll() {return service.getAll();}
+	public Slice<AccountDTO> getAll(
+	        @Parameter(description = "Account holder's surname", example = "Adminov")
+	        @RequestParam String surname,
+	        @Parameter(description = "Filter by active status", example = "true")
+	        @RequestParam(required = false) Boolean isActive,
+	        @ParameterObject Pageable pageable) {
+	    return service.getAll(surname, isActive, pageable);
+	}
 	
 	@Operation(description = "Changes account's password")
 	@ApiResponses(value = {

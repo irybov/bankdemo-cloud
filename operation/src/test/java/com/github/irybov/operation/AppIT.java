@@ -45,6 +45,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.context.TestPropertySource;
@@ -65,7 +66,7 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
-@Transactional
+//@Transactional
 @TestInstance(Lifecycle.PER_CLASS)
 //@AutoConfigureWireMock(port = 8888)
 @TestPropertySource(properties = "spring.config.location=classpath:/")
@@ -95,6 +96,8 @@ class AppIT {
 	private WebTestClient webTestClient;
 	// @Autowired
     // private ObjectMapper mapper;
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 	
 	@Autowired
 	private DataSource dataSource;
@@ -163,13 +166,14 @@ class AppIT {
 */		
 		OperationDTO operation = new OperationDTO(0.01, Action.EXTERNAL, "SEA", 4, 4, "Demo");
 		
-		webTestClient.post()
-		.uri("/operations")
-		.contentType(MediaType.APPLICATION_JSON)
-		.bodyValue(operation)
-		.exchange()
-		.expectStatus().isCreated()
-		.expectBody().isEmpty();
+		try {
+			webTestClient.post()
+			.uri("/operations")
+			.contentType(MediaType.APPLICATION_JSON)
+			.bodyValue(operation)
+			.exchange()
+			.expectStatus().isCreated()
+			.expectBody().isEmpty();
 		// ResponseEntity<Void> response = 
 		// 		testRestTemplate.postForEntity("/operations", operation, Void.class);
 	    // assertThat(response.getStatusCode(), is(HttpStatus.CREATED));
@@ -177,6 +181,11 @@ class AppIT {
 //	    mockServer.verify();
 //	    mockServer.reset();
 //	    wireMockServer.verify(WireMock.exactly(1), WireMock.patchRequestedFor(WireMock.urlEqualTo(requestURI)));
+		}
+		finally {
+			jdbcTemplate.update("DELETE FROM bankdemo.operations WHERE sender = 4 AND recipient = 4");
+			jdbcTemplate.execute("DELETE FROM bankdemo.operations_outbox");
+		}
 	}
 	
 	@Test

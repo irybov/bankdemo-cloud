@@ -14,6 +14,15 @@ import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.Example;
+import org.springframework.data.domain.ExampleMatcher;
+import org.springframework.data.domain.KeysetScrollPosition;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
+import org.springframework.data.repository.query.FluentQuery.FetchableFluentQuery;
 import org.springframework.data.util.Streamable;
 import org.springframework.http.HttpStatus;
 import org.springframework.resilience.annotation.Retryable;
@@ -33,6 +42,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AccountService {
 	
+//    private final CursorCodec cursorCodec;
 	private final TokenConfig tokenConfig;
 //	private final Environment env;
 //	@Value("${TOKEN_SECRET_FILE:/run/secrets/token_secret}")
@@ -120,7 +130,14 @@ public class AccountService {
     public void refreshList(int owner) {}
 	
 	@Transactional(readOnly = true, noRollbackFor = Exception.class)
-	public List<AccountDTO> getAll() {return mapStruct.toList(Streamable.of(jdbc.findAll()).toList());}
+//	public List<AccountDTO> getAll() {return mapStruct.toList(jdbc.findAll());}
+	public Slice<AccountDTO> getAll(String surname, Boolean isActive, Pageable pageable) {
+	    Slice<Account> slice = (isActive == null)
+	            ? jdbc.findBySurnameStartingWithIgnoreCase(surname, pageable)
+	            : jdbc.findBySurnameStartingWithIgnoreCaseAndIsActive(surname, isActive, pageable);
+
+	    return slice.map(mapStruct::toDTO);
+	}
 	
 	@Transactional
 	public void changePassword(String phone, String password) {

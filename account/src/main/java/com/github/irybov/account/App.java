@@ -37,7 +37,7 @@ import com.hazelcast.spring.cache.HazelcastCacheManager;
 @EnableResilientMethods(order = -1)
 @EnableCaching(order = 0)
 @EnableTransactionManagement(order = 1)
-@EnableJdbcAuditing
+//@EnableJdbcAuditing
 public class App 
 {
     public static void main( String[] args )

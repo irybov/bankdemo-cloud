@@ -42,6 +42,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -57,7 +61,7 @@ import com.hazelcast.core.HazelcastInstance;
 
 @WebMvcTest(AccountController.class)
 @TestPropertySource(properties = "spring.config.location=classpath:/")
-@Import(AccountMapperImpl.class)
+//@Import(AccountMapperImpl.class)
 public class AccountControllerTest {
 	
     @MockitoBean
@@ -264,7 +268,7 @@ public class AccountControllerTest {
 		
 		verify(service).getOne(anyString());
 	}
-
+/*
 	@Test
 	void can_get_all() throws Exception {
 		
@@ -275,13 +279,35 @@ public class AccountControllerTest {
 		when(service.getAll()).thenReturn(mapStruct.toList(accounts));
 		
 		mockMVC.perform(get("/accounts"))
-//				.header(HttpHeaders.AUTHORIZATION, "jwt"))
 		.andExpect(status().isOk())
 		.andExpect(content().contentType(MediaType.APPLICATION_JSON))
 		.andExpect(jsonPath("$").isArray())
 		.andExpect(jsonPath("$.length()").value(size));
 		
 		verify(service).getAll();
+	}
+*/
+	@Test
+	void can_search_accounts() throws Exception {
+		
+	    Pageable pageable = PageRequest.of(0, 10);
+	    Slice<AccountDTO> slice = new SliceImpl<>(List.of(mapStruct.toDTO(account)), pageable, true);
+
+	    when(service.getAll(anyString(), any(), any(Pageable.class))).thenReturn(slice);
+
+	    mockMVC.perform(get("/accounts")
+	            .param("surname", "Admin")
+	            .param("isActive", "true")
+	            .param("page", "0")
+	            .param("size", "10"))
+	    .andExpect(status().isOk())
+	    .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+	    .andExpect(jsonPath("$.content").isArray())
+	    .andExpect(jsonPath("$.content.length()").value(1))
+	    .andExpect(jsonPath("$.content[0].surname").value("Adminov"))
+	    .andExpect(jsonPath("$.last").value(false));
+
+	    verify(service).getAll(anyString(), any(), any(Pageable.class));
 	}
 	
 	@Test

@@ -24,9 +24,11 @@ public interface AccountMapper {
 
 	@Mapping(target = "bills", ignore = true)
 	AccountDTO toDTO(Account entity);
+	
 	List<AccountDTO> toList(List<Account> entities);
 	
 	Account toDB(Registration registration);
+	
 	@AfterMapping
 	default void initialize(@MappingTarget Account account) {
 //		account.setCreatedAt(Timestamp.valueOf(OffsetDateTime.now().atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime()));

@@ -173,51 +173,8 @@ public class OperationService {
 	            .where(where)
 	            .fetchOne();
 	    long total = (totalCount != null) ? totalCount : 0L;
-/*		
-		List<String> orders = new ArrayList<>();
-		Sort sort = pageable.getSort();
-		sort.iterator().forEachRemaining(order -> orders.add(order.getProperty() + " " + order.getDirection().name()));
-		String orderBy = String.join(", ", orders);
-		
-		List<String> parts = new ArrayList<>();
-		String select = 
-				String.format("SELECT * FROM bankdemo.operations WHERE (sender = %d OR recipient = %d)", id, id);
-		parts.add(select);
-		filtering(parts, action, minval, maxval, dawn, dusk);
-		String paging = 
-				String.format("ORDER BY %s LIMIT %d OFFSET %d", orderBy, pageable.getPageSize(), pageable.getOffset());
-		parts.add(paging);		
-		String query = String.join(" ", parts);
-//		List<Operation> operations = jdbcTemplate.query(query, BeanPropertyRowMapper.newInstance(Operation.class));
-		
-		parts.clear();
-		String count = 
-				String.format("SELECT COUNT(*) FROM bankdemo.operations WHERE (sender = %d OR recipient = %d)", id, id);
-		parts.add(count);
-		filtering(parts, action, minval, maxval, dawn, dusk);
-		query = new String(String.join(" ", parts));
-*/		
-//		long total = operationJDBC.count();
-//		Long total = jdbcTemplate.queryForObject(query, Long.class);
+
 		return new PageImpl<>(operations, pageable, total);
 	}	
-//	private void filtering(List<String> parts, String action, Double minval, Double maxval,
-//			Timestamp dawn, Timestamp dusk) {
-//		
-//		if(action != null) parts.add(String.format("action LIKE %s", "'"+action+"'"));
-//		if(minval != null && maxval != null) parts.add(String.format("amount BETWEEN %.2f AND %.2f", minval, maxval).replace(',', '.'));
-//		else if(minval != null) parts.add(String.format("amount >= %.2f", minval).replace(',', '.'));
-//		else if(maxval != null) parts.add(String.format("amount <= %.2f", maxval).replace(',', '.'));
-//		if(dawn != null && dusk != null)  parts.add(String.format("created_at BETWEEN %s AND %s", "'"+dawn+"'", "'"+dusk+"'"));
-//		else if(dawn != null) parts.add(String.format("created_at >= %s", "'"+dawn+"'"));
-//		else if(dusk != null) parts.add(String.format("created_at <= %s", "'"+dusk+"'"));
-//		
-//		for(int i = 1; i < parts.size(); i++) {
-//			StringBuilder sb = new StringBuilder();
-//			sb.append("AND ");
-//			sb.append(parts.get(i));
-//			parts.set(i, sb.toString());
-//		}
-//	}
 	
 }

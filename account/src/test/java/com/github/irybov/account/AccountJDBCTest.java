@@ -30,6 +30,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.domain.Example;
+import org.springframework.data.domain.ExampleMatcher;
+import org.springframework.data.domain.KeysetScrollPosition;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
+import org.springframework.data.repository.query.FluentQuery.FetchableFluentQuery;
 import org.springframework.data.util.Streamable;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.TestPropertySource;
@@ -41,7 +50,11 @@ import com.hazelcast.core.HazelcastInstance;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 //@Sql("/test-accounts-h2.sql")
 @DataJdbcTest
-@TestPropertySource(properties = "spring.config.location=classpath:/")
+@TestPropertySource(properties = {
+        "spring.config.location=classpath:/",
+        "logging.level.org.springframework.jdbc.core.JdbcTemplate=DEBUG",
+        "logging.level.org.springframework.jdbc.core.StatementCreatorUtils=TRACE"
+})
 @TestInstance(Lifecycle.PER_CLASS)
 public class AccountJDBCTest {
 	
@@ -111,6 +124,17 @@ public class AccountJDBCTest {
 	void can_get_all() {
 		List<Account> accounts = Streamable.of(jdbc.findAll()).toList();
 		assertThat(accounts.size() == 4);
+	}
+	
+	@Test
+	void can_slice_by_example() {
+
+	    Sort sort = Sort.by(Account::getCreatedAt, Account::getId).descending();
+
+	    Slice<Account> slice = jdbc.findBySurnameStartingWithIgnoreCase("h", PageRequest.of(0, 10, sort));
+
+	    assertThat(slice.getNumberOfElements()).isEqualTo(1);
+	    assertThat(slice.hasNext()).isFalse();
 	}
 	
 	@Test

@@ -122,7 +122,6 @@ import io.jsonwebtoken.security.Keys;
     "hazelcast.server.addresses=dummy"
 })
 @AutoConfigureWebTestClient
-@Transactional
 @TestInstance(Lifecycle.PER_CLASS)
 @TestPropertySource(properties = "spring.config.location=classpath:/")
 public class AppIT {
@@ -407,18 +406,17 @@ public class AppIT {
 	}
 	
 	@Test
+	@Transactional
 	void request_disabled(@Autowired AccountService accountService) {
         // 1. Modify data via accountService.update() inside the active @Transactional test context
         Account account = jdbc.findByPhone("3333333333");
         account.setActive(false);
         accountService.update(account);
-
         // 2. Commit and close the test transaction:
         //    - Persists isActive=false to DB
         //    - Triggers TransactionAwareCacheManagerProxy afterCommit to update @CachePut(ACCOUNTS)
         TestTransaction.flagForCommit();
         TestTransaction.end();
-
         try {
             webTestClient.head()
                 .uri("/accounts")
@@ -647,23 +645,24 @@ public class AppIT {
 	
 	@Test
 	void can_get_all() {
-/*		
-		HttpHeaders headers = new HttpHeaders();
-		headers.set(HttpHeaders.AUTHORIZATION, "jwt");
-		HttpEntity<HttpHeaders> entity = new HttpEntity<>(headers);
-*/		
-		webTestClient.get()
-		.uri("/accounts")
-		.exchange()
-		.expectStatus().isOk()
-		.expectHeader().contentType(MediaType.APPLICATION_JSON)
-		.expectBody(new ParameterizedTypeReference<Set<AccountDTO>>(){})
-		.value(itemSet -> {assertThat(itemSet).hasSize(5);});
-		// ResponseEntity<List<AccountDTO>> response = 
-		// 		testRestTemplate.exchange("/accounts", HttpMethod.GET, 
-		// 		null, new ParameterizedTypeReference<List<AccountDTO>>(){});
-		// assertThat(response.getStatusCode(), is(HttpStatus.OK));
-		// assertThat(response.size(), is(5));
+		
+	    webTestClient.get()
+        .uri(uriBuilder -> uriBuilder
+                .path("/accounts")
+                .queryParam("surname", "h")
+                .queryParam("isActive", true)
+                .queryParam("page", 0)
+                .queryParam("size", 1)
+                .build())
+        .exchange()
+        .expectStatus().isOk()
+        .expectHeader().contentType(MediaType.APPLICATION_JSON)
+        .expectBody()
+        .jsonPath("$.content").isArray()
+        .jsonPath("$.content.length()").isEqualTo(1)
+        .jsonPath("$.last").isEqualTo(true)
+        .jsonPath("$.number").isEqualTo(0)
+        .jsonPath("$.size").isEqualTo(1);
 	}
 	
 	@Test

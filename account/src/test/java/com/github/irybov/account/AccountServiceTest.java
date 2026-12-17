@@ -6,6 +6,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
@@ -31,6 +33,7 @@ import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Validator;
+import tools.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -44,6 +47,14 @@ import org.mockito.MockitoAnnotations;
 import org.mockito.Spy;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.env.Environment;
+import org.springframework.data.domain.KeysetScrollPosition;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -100,6 +111,7 @@ public class AccountServiceTest {
 		account.setBirthday(LocalDate.of(2001, 01, 01));
 		account.setPassword("superadmin");
 		account.setRoles(Collections.singleton(Role.ADMIN.getName()));
+		account.setActive(true);
 	}
 	
 	@Test
@@ -234,7 +246,7 @@ public class AccountServiceTest {
 		
 		verify(jdbc, times(6)).findByPhone(anyString());
 	}
-	
+/*
 	@Test
 	void can_get_all() {
 		
@@ -250,6 +262,25 @@ public class AccountServiceTest {
 				() -> assertThat(results.size()).isEqualTo(accounts.size()));
 		
 		verify(jdbc).findAll();
+	}
+*/
+	@Test
+	void can_find_accounts_slice() {
+		
+	    Pageable pageable = PageRequest.of(0, 10, Sort.by(Account::getId).descending());
+	    Slice<Account> slice = new SliceImpl<>(List.of(account), pageable, true);
+
+	    when(jdbc.findBySurnameStartingWithIgnoreCaseAndIsActive(anyString(), anyBoolean(), any())).thenReturn(slice);
+
+	    Slice<AccountDTO> result = service.getAll("Admin", true, pageable);
+
+	    assertAll(
+	            () -> assertThat(result.getNumberOfElements()).isEqualTo(1),
+	            () -> assertThat(result.getContent().get(0).getSurname()).isEqualTo("Adminov"),
+	            () -> assertThat(result.hasNext()).isTrue()
+	    );
+
+	    verify(jdbc).findBySurnameStartingWithIgnoreCaseAndIsActive(anyString(), anyBoolean(), any());
 	}
 	
 	@Test
@@ -267,8 +298,6 @@ public class AccountServiceTest {
 	
 	@Test
 	void can_add_bill() {
-		
-		BillDTO bill = new BillDTO();
 
 		when(jdbc.findById(anyInt())).thenReturn(Optional.of(account));
 		when(self.update(any(Account.class))).thenReturn(account);
