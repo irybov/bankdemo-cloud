@@ -15,6 +15,7 @@ import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.SortDefault;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -72,10 +73,11 @@ public class OperationController {
 	@ApiResponse(responseCode = "200", 
 		content = @Content(array = @ArraySchema(schema = @Schema(implementation = com.github.irybov.operation.Operation.class))))
 	@GetMapping("/{id}/list")
-	public List<com.github.irybov.operation.Operation> getList(
+	public Slice<com.github.irybov.operation.Operation> getList(
 			@Parameter(description = "ID of the bill to get its operations", example = "42")
-			@PathVariable int id) {
-		return service.getList(id);
+			@PathVariable int id,
+			@ParameterObject Pageable pageable) {
+		return service.getList(id, pageable);
 	}
 	
 	@Operation(description = "Gets page of operations")
@@ -116,7 +118,7 @@ public class OperationController {
     }
     
     @ExceptionHandler(InvalidSortFieldException.class)
-    public ProblemDetail handleInvalidSortField(InvalidSortFieldException ex) {
+    protected ProblemDetail handleInvalidSortField(InvalidSortFieldException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.BAD_REQUEST,
                 ex.getMessage()

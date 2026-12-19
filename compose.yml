@@ -1,3 +1,29 @@
+x-spring-service: &spring-service
+  mem_limit: 320m
+  mem_reservation: 150m
+  environment: &spring-env
+    JAVA_TOOL_OPTIONS: >-
+      -Xms64m
+      -Xmx200m
+      -XX:MaxMetaspaceSize=80m
+      -XX:ReservedCodeCacheSize=48m
+      -Xss256k
+      -XX:+UseSerialGC
+      -XX:+UseCompactObjectHeaders
+
+x-spring-infra: &spring-infra
+  mem_limit: 270m
+  mem_reservation: 128m
+  environment: &infra-env
+    JAVA_TOOL_OPTIONS: >-
+      -Xms48m
+      -Xmx160m
+      -XX:MaxMetaspaceSize=72m
+      -XX:ReservedCodeCacheSize=48m
+      -Xss256k
+      -XX:+UseSerialGC
+      -XX:+UseCompactObjectHeaders
+
 networks:
   api-net:
     driver: bridge
@@ -24,6 +50,9 @@ services:
     build:
       context: .
       dockerfile: h2.Dockerfile
+    mem_limit: 220m
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx140m -Xss256k -XX:+UseSerialGC"
     expose:
       - "8082"
       - "9092"
@@ -41,10 +70,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 5s
+      start_period: 25s
 
   flyway:
     image: flyway/flyway:latest-alpine
+    mem_limit: 256m
     command: migrate
 #    command: -url=jdbc:h2:tcp://h2db:9092/demodb;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS bankdemo; -user=sa -password= migrate
     volumes:
@@ -53,7 +83,8 @@ services:
     depends_on:
       h2db:
         condition: service_healthy
-#    environment:
+    environment:
+       JAVA_TOOL_OPTIONS: "-Xms32m -Xmx120m -Xss256k -XX:+UseSerialGC -XX:+UseCompactObjectHeaders"
 #      FLYWAY_URL: "jdbc:h2:tcp://h2db:9092/demodb;DATABASE_TO_LOWER=TRUE;MODE=PostgreSQL"
 #      FLYWAY_USER: "sa"
     networks:
@@ -62,13 +93,15 @@ services:
   zipkin:
     image: openzipkin/zipkin:latest
 #    image: openzipkin/zipkin-slim:latest
+    mem_limit: 320m
     expose:
       - "9411"
 #    ports:
 #      - "127.0.0.1:9411:9411"
     environment:
-      - HEALTHCHECK_IP=127.0.0.1
-      - RABBIT_ADDRESSES=rabbitmq:5672
+      HEALTHCHECK_IP: 127.0.0.1
+      RABBIT_ADDRESSES: rabbitmq:5672
+      JAVA_OPTS: "-Xms64m -Xmx192m -Xss256k -XX:+UseSerialGC"
     networks:
       - common-net
     healthcheck:
@@ -80,6 +113,7 @@ services:
 
   rabbitmq:
     image: rabbitmq:4.3.6-management-alpine
+    mem_limit: 448m
     expose:
       - "5672"
       - "15672"
@@ -89,7 +123,9 @@ services:
 #      RABBITMQ_DEFAULT_USER: "admin"
       RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD}"
 #      RABBITMQ_ERLANG_COOKIE: "d3F8aJ91mKzXq4vB7tN2pL6wY1cS0eG9"
-      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: '-rabbitmq_management path_prefix "/rabbitmq"'
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: >-
+        -rabbitmq_management path_prefix "/rabbitmq"
+        -rabbit vm_memory_high_watermark {absolute,"256MiB"}
     entrypoint: /bin/bash
     command: >
       -c "
@@ -111,15 +147,17 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 5s
+      start_period: 25s
 
   hazelcast:
 #    image: hazelcast/hazelcast:5.7.0
     image: hazelcast/hazelcast:5.7.0-slim
+    mem_limit: 512m
     expose:
       - "5701"
     environment:
-      - HZ_CLUSTERNAME=${HAZELCAST_CLUSTER_NAME}
+      HZ_CLUSTERNAME: ${HAZELCAST_CLUSTER_NAME}
+      JAVA_OPTS: "-Xms128m -Xmx320m -XX:MaxMetaspaceSize=96m -Xss256k -XX:+UseSerialGC"
     networks:
       - common-net
     healthcheck:
@@ -129,12 +167,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 5s
+      start_period: 25s
 
   config:
 #    build:
 #      context: ./config
 #      dockerfile: Dockerfile
+    <<: *spring-infra
     image: ${IMAGE_PREFIX}/config:${APP_VERSION}
 #    develop:
 #      watch:
@@ -143,6 +182,7 @@ services:
     expose:
       - "8888"
     environment:
+      <<: *infra-env
       SPRING_CLOUD_CONFIG_USERNAME: "${SPRING_CLOUD_CONFIG_USERNAME}"
       SPRING_CLOUD_CONFIG_PASSWORD: "${SPRING_CLOUD_CONFIG_PASSWORD}"
       SPRING_CONFIG_SERVER_NATIVE_SEARCH_LOCATIONS: file:///app/configs
@@ -164,6 +204,7 @@ services:
 #    build:
 #      context: ./admin
 #      dockerfile: Dockerfile
+    <<: *spring-infra
     image: ${IMAGE_PREFIX}/admin:${APP_VERSION}
     expose:
       - "8080"
@@ -175,6 +216,7 @@ services:
       eureka:
         condition: service_healthy
     environment:
+      <<: *infra-env
       SPRING_APPLICATION_NAME: "admin"
     env_file:
       - .env
@@ -186,12 +228,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 5s
+      start_period: 25s
 
   eureka:
 #    build:
 #      context: ./eureka
 #      dockerfile: Dockerfile
+    <<: *spring-infra
     image: ${IMAGE_PREFIX}/eureka:${APP_VERSION}
     expose:
       - "8761"
@@ -204,7 +247,8 @@ services:
       config:
         condition: service_healthy
     environment:
-      - SPRING_APPLICATION_NAME=eureka
+      <<: *infra-env
+      SPRING_APPLICATION_NAME: eureka
     env_file:
       - .env
     networks:
@@ -215,12 +259,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 5s
+      start_period: 25s
 
   gateway:
 #    build:
 #      context: ./gateway
 #      dockerfile: Dockerfile
+    <<: *spring-infra
     image: ${IMAGE_PREFIX}/gateway:${APP_VERSION}
     ports:
       - "127.0.0.1:8080:8080"
@@ -244,6 +289,15 @@ services:
       h2db:
         condition: service_healthy
     environment:
+      <<: *infra-env
+      JAVA_TOOL_OPTIONS: >-
+        -Xms64m
+        -Xmx200m
+        -XX:MaxMetaspaceSize=80m
+        -XX:MaxDirectMemorySize=48m
+        -Xss256k
+        -XX:+UseSerialGC
+        -XX:+UseCompactObjectHeaders
       SPRING_APPLICATION_NAME: "gateway"
 #      TOKEN_LIFETIME: "300"
 #      TOKEN_SECRET_FILE: "/run/secrets/token_secret"
@@ -264,6 +318,7 @@ services:
 #    build:
 #      context: ./operation
 #      dockerfile: Dockerfile
+    <<: *spring-service
     image: ${IMAGE_PREFIX}/operation:${APP_VERSION}
     expose:
       - "8080"
@@ -281,6 +336,7 @@ services:
       flyway:
         condition: service_completed_successfully
     environment:
+      <<: *spring-env
       SPRING_APPLICATION_NAME: "operation"
     env_file:
       - .env
@@ -292,12 +348,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 15s
+      start_period: 25s
 
   notificator:
 #    build:
 #      context: ./notificator
 #      dockerfile: Dockerfile
+    <<: *spring-service
     image: ${IMAGE_PREFIX}/notificator:${APP_VERSION}
     expose:
       - "8080"
@@ -313,6 +370,7 @@ services:
       zipkin:
         condition: service_healthy
     environment:
+      <<: *spring-env
       SPRING_APPLICATION_NAME: "notificator"
       GATEWAY_URL: "http://gateway:8080"
     env_file:
@@ -322,6 +380,8 @@ services:
 
   notification-quarkus:
     image: ${IMAGE_PREFIX}/notification-quarkus:${APP_VERSION}
+    mem_limit: 220m
+    mem_reservation: 100m
     expose:
       - "8080"
     depends_on:
@@ -336,6 +396,14 @@ services:
       zipkin:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: >-
+        -Xms32m
+        -Xmx110m
+        -XX:MaxMetaspaceSize=56m
+        -XX:ReservedCodeCacheSize=32m
+        -Xss256k
+        -XX:+UseSerialGC
+        -XX:+UseCompactObjectHeaders
       GATEWAY_URL: "http://gateway:8080"
       QUARKUS_SPRING_CLOUD_CONFIG_URL: "http://config:8888"
     env_file:
@@ -347,6 +415,7 @@ services:
 #    build:
 #      context: ./account
 #      dockerfile: Dockerfile
+    <<: *spring-service
     image: ${IMAGE_PREFIX}/account:${APP_VERSION}
     expose:
       - "8080"
@@ -368,9 +437,10 @@ services:
       flyway:
         condition: service_completed_successfully
     environment:
-      - SPRING_APPLICATION_NAME=account
+      <<: *spring-env
+      SPRING_APPLICATION_NAME: account
 #      - HAZELCAST_SERVER_ADDRESSES=${HAZELCAST_SERVER_ADDRESSES}
-      - TOKEN_LIFETIME=300
+      TOKEN_LIFETIME: 300
 #      - TOKEN_SECRET_FILE=/run/secrets/token_secret
     env_file:
       - .env
@@ -384,7 +454,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 5s
+      start_period: 25s
 
   bill:
 #    build:
@@ -425,4 +495,4 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 5s
+      start_period: 25s

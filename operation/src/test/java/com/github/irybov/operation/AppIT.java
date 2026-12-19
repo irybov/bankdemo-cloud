@@ -308,13 +308,25 @@ class AppIT {
 	void can_get_list() {
 
 		webTestClient.get()
-		.uri("/operations/0/list")
+//		.uri("/operations/0/list")
+        .uri(uriBuilder -> uriBuilder
+                .path("/operations/0/list")
+                .queryParam("page", 0)
+                .queryParam("size", 3)
+                .build())
 		.exchange()
 		.expectStatus().isOk()
-		.expectBody(new ParameterizedTypeReference<List<Operation>>(){})
-		.value(itemList -> {
-			assertThat(itemList).hasSize(4);
-		});
+		.expectHeader().contentType(MediaType.APPLICATION_JSON)
+//		.expectBody(new ParameterizedTypeReference<List<Operation>>(){})
+//		.value(itemList -> {
+//			assertThat(itemList).hasSize(4);
+//		})
+        .expectBody()
+        .jsonPath("$.content").isArray()
+        .jsonPath("$.content.length()").isEqualTo(3)
+        .jsonPath("$.last").isEqualTo(false)
+        .jsonPath("$.number").isEqualTo(0)
+        .jsonPath("$.size").isEqualTo(3);
 /* 		
 		ResponseEntity<List<Operation>> response = 
 				testRestTemplate.exchange("/operations/0/list", HttpMethod.GET, null, 
@@ -322,17 +334,44 @@ class AppIT {
 		assertThat(response.getStatusCode(), is(HttpStatus.OK));
 		assertThat(response.getBody().size(), is(4));
  */
+		webTestClient.get()
+        .uri(uriBuilder -> uriBuilder
+                .path("/operations/0/list")
+                .queryParam("page", 1)
+                .queryParam("size", 3)
+                .build())
+		.exchange()
+		.expectStatus().isOk()
+		.expectHeader().contentType(MediaType.APPLICATION_JSON)
+        .expectBody()
+        .jsonPath("$.content").isArray()
+        .jsonPath("$.content.length()").isEqualTo(1)
+        .jsonPath("$.last").isEqualTo(true)
+        .jsonPath("$.number").isEqualTo(1)
+        .jsonPath("$.size").isEqualTo(3);
 	}
 	
 	@Test
 	void try_get_empty_list() {
 
 		webTestClient.get()
-		.uri("/operations/5/list")
+//		.uri("/operations/5/list")
+        .uri(uriBuilder -> uriBuilder
+                .path("/operations/5/list")
+                .queryParam("page", 0)
+                .queryParam("size", 3)
+                .build())
 		.exchange()
 		.expectStatus().isOk()
-		.expectBodyList(Operation.class)
-		.hasSize(0);
+		.expectHeader().contentType(MediaType.APPLICATION_JSON)
+//		.expectBodyList(Operation.class)
+//		.hasSize(0);
+        .expectBody()
+        .jsonPath("$.content").isArray()
+        .jsonPath("$.content.length()").isEqualTo(0)
+        .jsonPath("$.last").isEqualTo(true)
+        .jsonPath("$.number").isEqualTo(0)
+        .jsonPath("$.size").isEqualTo(3);
 /* 		
 		ResponseEntity<List<Operation>> response = 
 				testRestTemplate.exchange("/operations/5/list", HttpMethod.GET, null, 

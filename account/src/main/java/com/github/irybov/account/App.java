@@ -72,7 +72,7 @@ public class App
                 .setInMemoryFormat(InMemoryFormat.OBJECT) // Avoids deserialization on every local read
                 .setInvalidateOnChange(true) // Auto-evicts local entry when cluster map updates
                 .setTimeToLiveSeconds(0) // Max age in local Near Cache (0 = unlimited)
-                .setMaxIdleSeconds(0) // Evict if unread for 60s
+                .setMaxIdleSeconds(0)
                 .setEvictionConfig(new EvictionConfig()
 	                .setEvictionPolicy(EvictionPolicy.LFU)
 	                .setMaxSizePolicy(MaxSizePolicy.ENTRY_COUNT)

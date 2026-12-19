@@ -14,6 +14,7 @@ import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -117,8 +118,13 @@ public class OperationService {
 		return operation;
 	}
 	
-	public Operation getOne(long id) {return jdbc.findById(id).get();}	
-	public List<Operation> getList(int id) {return jdbc.findBySenderOrRecipientOrderByIdDesc(id, id);}
+	@Transactional(readOnly = true)
+	public Operation getOne(long id) {return jdbc.findById(id).get();}
+	
+	@Transactional(readOnly = true)
+	public Slice<Operation> getList(int id, Pageable pageable) {
+		return jdbc.findBySenderOrRecipientOrderByIdDesc(id, id, pageable);
+	}
 	
 	@Transactional(readOnly = true)
 	public Page<Operation> getPage(int id, String action, Double minval, Double maxval,

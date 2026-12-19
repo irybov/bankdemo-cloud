@@ -42,7 +42,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.test.context.TestPropertySource;
@@ -185,18 +188,24 @@ class OperationControllerTest {
 	@Test
 	void can_get_list() throws Exception {
 		
+		Pageable pageable = PageRequest.of(0, 10);
 		final int size = new Random().nextInt(Byte.MAX_VALUE + 1);
-		List<Operation> operations = Collections.nCopies(size, operation).stream()
-				.collect(Collectors.toList());
-		when(service.getList(anyInt())).thenReturn(operations);
+		List<Operation> operations = Collections.nCopies(size, operation).stream().collect(Collectors.toList());
+		Slice<Operation> slice = new SliceImpl<>(operations, pageable, true);
 		
-		MvcResult result = mockMVC.perform(get("/operations/{id}/list", "0"))
+		when(service.getList(anyInt(), any(Pageable.class))).thenReturn(slice);
+		
+		mockMVC.perform(get("/operations/{id}/list", "0")
+//		MvcResult result = mockMVC.perform(get("/operations/{id}/list", "0")
+	            .param("page", "0")
+	            .param("size", "10"))
 		.andExpect(status().isOk())
 		.andExpect(content().contentType(MediaType.APPLICATION_JSON))
-		.andExpect(jsonPath("$").isArray())
-		.andExpect(jsonPath("$.length()").value(size))
+		.andExpect(jsonPath("$.content").isArray())
+		.andExpect(jsonPath("$.content.length()").value(size))
+		.andExpect(jsonPath("$.last").value(false))
 		.andReturn();
-		
+/*		
 		String json = result.getResponse().getContentAsString();
 		CollectionType collectionType = mapper.getTypeFactory()
 				.constructCollectionType(List.class, Operation.class);
@@ -204,22 +213,28 @@ class OperationControllerTest {
 		
 		assertNotNull(list);
 		assertEquals(size, list.size());
-		
-		verify(service).getList(anyInt());
+*/		
+		verify(service).getList(anyInt(), any(Pageable.class));
 	}
 	
 	@Test
 	void try_get_empty_list() throws Exception {
 		
-		when(service.getList(anyInt())).thenReturn(new ArrayList<Operation>());
+		Pageable pageable = PageRequest.of(0, 10);
 		
-		mockMVC.perform(get("/operations/{id}/list", "0"))
+		when(service.getList(anyInt(), any(Pageable.class)))
+		.thenReturn(new SliceImpl<>(new ArrayList<Operation>(), pageable, false));
+		
+		mockMVC.perform(get("/operations/{id}/list", "0")
+		        .param("page", "0")
+		        .param("size", "10"))
 		.andExpect(status().isOk())
 		.andExpect(content().contentType(MediaType.APPLICATION_JSON))
-		.andExpect(jsonPath("$").isArray())
-		.andExpect(jsonPath("$").isEmpty());
+		.andExpect(jsonPath("$.content").isArray())
+		.andExpect(jsonPath("$.content").isEmpty())
+		.andExpect(jsonPath("$.last").value(true));
 		
-		verify(service).getList(anyInt());
+		verify(service).getList(anyInt(), any(Pageable.class));
 	}
 	
 	@Test
@@ -263,7 +278,7 @@ class OperationControllerTest {
 	@Test
 	void get_page_with_invalid_sort_field_returns_400() throws Exception {
 		when(service.getPage(anyInt(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
-				.thenThrow(new InvalidSortFieldException("password"));
+				.thenThrow(new InvalidSortFieldException("Unsupported sort field: password"));
 
 		mockMVC.perform(get("/operations/{id}/page", "0")
 						.param("sort", "password,asc"))

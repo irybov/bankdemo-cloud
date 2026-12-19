@@ -121,10 +121,12 @@ public class AccountService {
 
     @Cacheable(cacheNames = KITS, key = "#owner", unless = "#result.unavailable")
     public BillsResult getList(int owner) {return self.fetchList(owner);}
+    
     @CircuitBreaker(name = "bill", fallbackMethod = "emptyList")
     public BillsResult fetchList(int owner) {return BillsResult.success(billClient.getList(owner));}
+    
     private BillsResult emptyList(int owner, Throwable exception) {return BillsResult.fallback();}
-//        if (exception instanceof ResponseStatusException ex && ex.getStatusCode().is4xxClientError()) throw ex;
+    
     @Transactional(propagation = Propagation.MANDATORY)
     @CacheEvict(cacheNames = KITS, key = "#owner")
     public void refreshList(int owner) {}

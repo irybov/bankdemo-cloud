@@ -29,6 +29,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -60,11 +61,14 @@ class OperationJDBCTest {
 	@CsvSource({"1, 1, 3", "2, 2, 2", "3, 3, 3"})
 	void test_findBySenderOrRecipientOrderByIdDesc(int sender, int recipient, int quantity) {
 		
-	    Comparator<Operation> compareById = Comparator.comparing(Operation::getId).reversed();	
-		List<Operation> operations =
-				jdbc.findBySenderOrRecipientOrderByIdDesc(sender, recipient);
-		assertThat(operations.size()).isEqualTo(quantity);
-		assertThat(operations).isSortedAccordingTo((compareById));
+		Sort sort = Sort.by(Operation::getId).descending();
+	    Comparator<Operation> compareById = Comparator.comparing(Operation::getId).reversed();
+		
+	    Slice<Operation> operations =
+				jdbc.findBySenderOrRecipientOrderByIdDesc(sender, recipient, PageRequest.of(0, 10, sort));
+	    
+		assertThat(operations.getContent().size()).isEqualTo(quantity);
+		assertThat(operations.getContent()).isSortedAccordingTo((compareById));
 	}
 	
 	//@Execution(ExecutionMode.CONCURRENT)
@@ -119,56 +123,14 @@ class OperationJDBCTest {
 				.from(QOperations.operations)
 				.where(where)
 				.fetchCount();
-/*
-		List<String> orders = new ArrayList<>();
-		Sort sort = pageable.getSort();
-		sort.iterator().forEachRemaining(order -> orders.add(order.getProperty() + " " + order.getDirection().name()));
-		String orderBy = String.join(", ", orders);
 		
-		List<String> parts = new ArrayList<>();
-		String select = 
-				String.format("SELECT * FROM bankdemo.operations WHERE (sender = %d OR recipient = %d)", id, id);
-		parts.add(select);
-		filtering(parts, action, minval, maxval, dawn, dusk);
-		String paging = 
-				String.format("ORDER BY %s LIMIT %d OFFSET %d", orderBy, pageable.getPageSize(), pageable.getOffset());
-		parts.add(paging);		
-		String query = String.join(" ", parts);
-//		List<Operation> operations = jdbcTemplate.query(query, BeanPropertyRowMapper.newInstance(Operation.class));
-		
-		parts.clear();
-		String count = 
-				String.format("SELECT COUNT(*) FROM bankdemo.operations WHERE (sender = %d OR recipient = %d)", id, id);
-		parts.add(count);
-		filtering(parts, action, minval, maxval, dawn, dusk);
-		query = new String(String.join(" ", parts));
-*/		
-//		long total = operationJDBC.count();
-//		Long total = jdbcTemplate.queryForObject(query, Long.class);
 		Page<Operation> resultPage = new PageImpl<>(operations, pageable, total);
 		
 		assertThat(operations.size()).isEqualTo(quantity);		
 		assertThat(resultPage.getContent().size()).isEqualTo(quantity);
 		assertThat(total).isEqualTo(operations.size());		
 	}
-//	private void filtering(List<String> parts, String action, Double minval, Double maxval,
-//			Timestamp dawn, Timestamp dusk) {
-//		
-//		if(action != null) parts.add(String.format("action LIKE %s", "'"+action+"'"));
-//		if(minval != null && maxval != null) parts.add(String.format("amount BETWEEN %.2f AND %.2f", minval, maxval).replace(',', '.'));
-//		else if(minval != null) parts.add(String.format("amount >= %.2f", minval).replace(',', '.'));
-//		else if(maxval != null) parts.add(String.format("amount <= %.2f", maxval).replace(',', '.'));
-//		if(dawn != null && dusk != null)  parts.add(String.format("created_at BETWEEN %s AND %s", "'"+dawn+"'", "'"+dusk+"'"));
-//		else if(dawn != null) parts.add(String.format("created_at >= %s", "'"+dawn+"'"));
-//		else if(dusk != null) parts.add(String.format("created_at <= %s", "'"+dusk+"'"));
-//		
-//		for(int i = 1; i < parts.size(); i++) {
-//			StringBuilder sb = new StringBuilder();
-//			sb.append("AND ");
-//			sb.append(parts.get(i));
-//			parts.set(i, sb.toString());
-//		}
-//	}
+	
 	private static Stream<Arguments> params() {
 		return Stream.of(
 				Arguments.of(1, Action.DEPOSIT.name().toLowerCase(), 100.00, 700.00,
@@ -202,19 +164,15 @@ class OperationJDBCTest {
 		assertThat(entity.getId() == 1);
 		assertThat(entity.getCurrency().equals("SEA"));
 		assertThat(entity.getBank().equals("Demo"));
-/*		
-		entity = jdbc.findById(1L).get();
-		assertThat(entity.getId() == 1);
-		assertThat(entity.getCurrency().equals("SEA"));
-		assertThat(entity.getBank().equals("Demo"));
-*/		
+		
 		Optional<Operation> optional = jdbc.findById(10L);
 		assertThrows(NoSuchElementException.class, () -> optional.get());
 		assertThatThrownBy(() -> optional.get()).isInstanceOf(NoSuchElementException.class);
 		assertThatExceptionOfType(NoSuchElementException.class).isThrownBy(() -> optional.get());
 		
-		List<Operation> operations =
-				jdbc.findBySenderOrRecipientOrderByIdDesc(4, 4);
+		Sort sort = Sort.by(Operation::getId).descending();
+		Slice<Operation> operations =
+				jdbc.findBySenderOrRecipientOrderByIdDesc(4, 4, PageRequest.of(0, 10, sort));
 		assertTrue(operations.isEmpty());
 	}
 

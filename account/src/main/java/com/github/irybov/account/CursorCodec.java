@@ -16,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-@Component
+//@Component
 @RequiredArgsConstructor
 public class CursorCodec {
 

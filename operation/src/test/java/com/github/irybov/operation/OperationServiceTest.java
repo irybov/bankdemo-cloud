@@ -50,6 +50,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -147,30 +149,37 @@ class OperationServiceTest {
 	@Test
 	void can_get_list() {
 		
+	    Pageable pageable = PageRequest.of(0, 10, Sort.by(Operation::getId).descending());
 		final int size = new Random().nextInt(Byte.MAX_VALUE + 1);
 		List<Operation> operations = Stream.generate(Operation::new)
 				.limit(size)
 				.collect(Collectors.toList());
+	    Slice<Operation> slice = new SliceImpl<>(operations, pageable, true);
 		final int id = new Random().nextInt();
 		
-		when(jdbc.findBySenderOrRecipientOrderByIdDesc(id, id))
-			.thenReturn(operations);
+		when(jdbc.findBySenderOrRecipientOrderByIdDesc(id, id, pageable))
+			.thenReturn(slice);
 		
-		List<Operation> dtos = service.getList(id);
+		Slice<Operation> dtos = service.getList(id, pageable);
 		assertAll(
-				() -> assertThat(dtos).hasSameClassAs(new ArrayList<Operation>()),
-				() -> assertThat(dtos.size()).isEqualTo(operations.size()));
-		verify(jdbc).findBySenderOrRecipientOrderByIdDesc(id, id);
+				() -> assertThat(dtos).hasSameClassAs(new SliceImpl<Operation>(new ArrayList<Operation>())),
+				() -> assertThat(dtos.getContent().size()).isEqualTo(operations.size()));
+		
+		verify(jdbc).findBySenderOrRecipientOrderByIdDesc(id, id, pageable);
 	}
 	
 	@Test
 	void try_get_empty_list() {
 		
+		Pageable pageable = PageRequest.of(0, 10, Sort.by(Operation::getId).descending());
 		final int id = new Random().nextInt();
-		when(jdbc.findBySenderOrRecipientOrderByIdDesc(id, id))
-			.thenReturn(new ArrayList<Operation>());
-		assertTrue(service.getList(id).isEmpty());
-		verify(jdbc).findBySenderOrRecipientOrderByIdDesc(id, id);
+		
+		when(jdbc.findBySenderOrRecipientOrderByIdDesc(id, id, pageable))
+			.thenReturn(new SliceImpl<>(new ArrayList<Operation>(), pageable, true));
+		
+		assertTrue(service.getList(id, pageable).isEmpty());
+		
+		verify(jdbc).findBySenderOrRecipientOrderByIdDesc(id, id, pageable);
 	}
 	
 	@Test
